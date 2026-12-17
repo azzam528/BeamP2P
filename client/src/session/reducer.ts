@@ -8,6 +8,7 @@ import type { PeerRole, SessionAction, SessionState } from './types.ts';
 export function createInitialState(
   maxReceiverBytes: number,
   role: PeerRole = 'sender',
+  isMockMode = false,
 ): SessionState {
   return {
     protocolVersion: PROTOCOL_VERSION,
@@ -15,7 +16,7 @@ export function createInitialState(
     role,
     phase: 'idle',
     maxReceiverBytes,
-    isMockMode: true,
+    isMockMode,
     selectedFile: null,
     joinCodeInput: '',
     roomCode: null,
@@ -58,7 +59,7 @@ export function sessionReducer(
       }
       // Berpindah peran hanya mereset sesi aktif jika diperlukan, naikkan generationId.
       return {
-        ...createInitialState(state.maxReceiverBytes, action.role),
+        ...createInitialState(state.maxReceiverBytes, action.role, state.isMockMode),
         generationId: state.generationId + 1,
       };
     }
@@ -98,10 +99,22 @@ export function sessionReducer(
         announcement: action.notice ? action.notice.message : state.announcement,
       };
 
-    case 'START_WAITING_SENDER':
+    case 'START_CREATING':
       return {
         ...state,
         generationId: state.generationId + 1,
+        phase: 'waiting',
+        roomCode: null,
+        roomTtlSec: null,
+        localNotice: null,
+        announcement: 'Membuat ruang di server…',
+      };
+
+    case 'ROOM_CREATED':
+    case 'START_WAITING_SENDER':
+      return {
+        ...state,
+        generationId: action.type === 'ROOM_CREATED' ? state.generationId : state.generationId + 1,
         role: 'sender',
         phase: 'waiting',
         roomCode: action.roomCode,
@@ -127,7 +140,7 @@ export function sessionReducer(
         phase: 'waiting',
         roomCode: action.roomCode,
         joinCodeInput: action.roomCode,
-        roomTtlSec: DEFAULT_ROOM_TTL_SEC,
+        roomTtlSec: state.isMockMode ? DEFAULT_ROOM_TTL_SEC : null,
         isJoining: true,
         verificationCode: null,
         offeredFile: null,
@@ -145,7 +158,7 @@ export function sessionReducer(
       if (state.phase !== 'waiting' || state.roomTtlSec === null) {
         return state;
       }
-      const next = Math.max(0, state.roomTtlSec - 1);
+      const next = Math.max(0, action.remainingSec ?? state.roomTtlSec - 1);
       return { ...state, roomTtlSec: next };
     }
 
@@ -157,7 +170,9 @@ export function sessionReducer(
         isJoining: false,
         roomTtlSec: null,
         localNotice: null,
-        announcement: 'Kedua perangkat bergabung. Membuka koneksi langsung.',
+        announcement: state.isMockMode
+          ? 'Kedua perangkat bergabung. Membuka koneksi langsung.'
+          : 'Kedua perangkat sudah bergabung. Transfer file belum tersedia.',
       };
 
     case 'ENTER_HANDSHAKING':
@@ -268,7 +283,8 @@ export function sessionReducer(
 
     case 'APPLY_SNAPSHOT': {
       const nextRole = action.state.role ?? state.role;
-      const base = createInitialState(state.maxReceiverBytes, nextRole);
+      if (!state.isMockMode) return state;
+      const base = createInitialState(state.maxReceiverBytes, nextRole, true);
       return {
         ...base,
         ...action.state,
@@ -280,7 +296,7 @@ export function sessionReducer(
     case 'RESET': {
       const keepRole = action.keepRole ?? true;
       const nextRole = keepRole ? state.role : 'sender';
-      const base = createInitialState(state.maxReceiverBytes, nextRole);
+      const base = createInitialState(state.maxReceiverBytes, nextRole, state.isMockMode);
       return {
         ...base,
         generationId: state.generationId + 1,

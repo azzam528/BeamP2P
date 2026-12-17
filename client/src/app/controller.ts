@@ -26,29 +26,34 @@ import {
   createTerminalErrorView,
 } from '../ui/views/terminalViews.ts';
 import { describeOutcome } from './messages.ts';
+import { resolveEnv } from '../config/env.ts';
+import { WebSocketSignalingClient } from '../transport/signaling.ts';
+import { RoomDriver } from './roomDriver.ts';
 
-/**
- * Composition root aplikasi BeamP2P.
- * Menghubungkan state reducer (`session/`), driver simulasi (`mock/`),
- * dan renderer DOM (`ui/`). Pada tahap integrasi backend nanti,
- * hanya driver yang diganti dengan `WebSocketSignalingClient` + WebRTC engine.
- */
 export class BeamAppController {
   private readonly root: HTMLElement;
   private readonly profile: DeviceProfile;
   private readonly liveRegion: HTMLElement;
-  private readonly driver: MockSessionDriver;
+  private readonly driver: MockSessionDriver | RoomDriver;
   private state: SessionState;
   private isMockDrawerOpen = false;
 
   constructor(root: HTMLElement) {
     this.root = root;
     this.profile = detectDeviceProfile();
-    this.state = createInitialState(this.profile.defaultMaxBytes, 'sender');
-    this.driver = new MockSessionDriver(
-      (action) => this.dispatch(action),
-      () => this.state.generationId,
-    );
+    const env = resolveEnv();
+    this.state = createInitialState(this.profile.defaultMaxBytes, 'sender', env.mockMode);
+    const dispatch = (action: SessionAction) => this.dispatch(action);
+    this.driver = env.mockMode
+      ? new MockSessionDriver(dispatch, () => this.state.generationId)
+      : new RoomDriver(dispatch, () => this.state, () => new WebSocketSignalingClient(env.wsUrl));
+    window.addEventListener('pagehide', () => {
+      if (this.state.phase === 'waiting' || this.state.phase === 'connecting') {
+        this.driver.cancel();
+      } else {
+        this.driver.stop();
+      }
+    });
 
     this.liveRegion = el('div', {
       className: 'sr-only',
@@ -148,6 +153,7 @@ export class BeamAppController {
   }
 
   private handleCreateRoom(): void {
+    if (this.state.phase !== 'idle' || this.state.role !== 'sender') return;
     if (!this.state.selectedFile) {
       this.dispatch({
         type: 'SET_LOCAL_NOTICE',
@@ -158,6 +164,7 @@ export class BeamAppController {
       });
       return;
     }
+    if (this.driver instanceof RoomDriver) return this.driver.start();
     this.driver.startSenderWaiting(
       this.state.selectedFile,
       this.state.maxReceiverBytes,
@@ -165,7 +172,8 @@ export class BeamAppController {
   }
 
   private handleJoinRoom(rawCode: string): void {
-    const code = rawCode.trim();
+    if (this.state.phase !== 'idle' || this.state.role !== 'receiver') return;
+    const code = rawCode;
     // FR-03: Tolak format salah secara lokal tanpa mengirim request join.
     if (!ROOM_CODE_PATTERN.test(code)) {
       this.dispatch({
@@ -177,11 +185,13 @@ export class BeamAppController {
       });
       return;
     }
+    if (this.driver instanceof RoomDriver) return this.driver.start(code);
     this.driver.startReceiverJoin(code, this.state.maxReceiverBytes);
   }
 
   private renderMainContent(): HTMLElement {
     const state = this.state;
+    const driver = this.driver;
 
     switch (state.phase) {
       case 'idle':
@@ -202,11 +212,21 @@ export class BeamAppController {
       case 'handshaking':
       case 'waiting_approval':
       case 'transferring':
-        return createActiveView(state, {
+        if (driver instanceof RoomDriver && (state.phase === 'connecting' || !state.roomCode)) {
+          return el('div', { className: 'space-y-4 text-center' },
+            el('p', { text: state.announcement }),
+            el('button', {
+              className: 'rounded-xl border border-line px-4 py-2',
+              text: 'Batalkan sesi',
+              on: { click: () => driver.cancel() },
+            }),
+          );
+        }
+        const view = createActiveView(state, {
           onCancel: () => this.driver.cancel(),
           onMockPeerJoined: () => {
-            if (state.roomCode) {
-              this.driver.simulatePeerJoinedAsSender(
+            if (driver instanceof MockSessionDriver && state.roomCode) {
+              driver.simulatePeerJoinedAsSender(
                 state.roomCode,
                 state.maxReceiverBytes,
               );
@@ -214,15 +234,26 @@ export class BeamAppController {
           },
           onApproveVerification: () => {
             const file = state.selectedFile ?? MOCK_SAMPLE_FILES.photo;
-            this.driver.senderApproveVerification(file);
+            if (driver instanceof MockSessionDriver) driver.senderApproveVerification(file);
           },
-          onRejectVerification: () => this.driver.verificationMismatch(),
+          onRejectVerification: () => {
+            if (driver instanceof MockSessionDriver) driver.verificationMismatch();
+          },
           onAcceptFile: () => {
             const file = state.offeredFile ?? MOCK_SAMPLE_FILES.pdf;
-            this.driver.receiverAccept(file);
+            if (driver instanceof MockSessionDriver) driver.receiverAccept(file);
           },
-          onDeclineFile: () => this.driver.receiverDecline(),
+          onDeclineFile: () => {
+            if (driver instanceof MockSessionDriver) driver.receiverDecline();
+          },
         });
+        // Kompatibilitas sementara sampai view menghormati state.isMockMode.
+        if (!state.isMockMode) {
+          for (const button of view.querySelectorAll('button')) {
+            if (button.textContent?.includes('Simulasikan perangkat bergabung')) button.remove();
+          }
+        }
+        return view;
 
       case 'completed':
         return createCompletedView(state, {
@@ -260,6 +291,7 @@ export class BeamAppController {
       this.dispatch({ type: 'RESET', keepRole: false, keepFile: false });
     });
 
+    if (!state.isMockMode) header.querySelector('[title*="mock"]')?.remove();
     const showModeSwitch = state.phase === 'idle';
     const showStepper =
       state.phase === 'waiting' ||
@@ -294,7 +326,7 @@ export class BeamAppController {
         ? el('div', { className: 'mx-auto w-full max-w-[540px]' }, createPrivacyNote())
         : null;
 
-    const mockDrawer = createMockDrawer(
+    const mockDrawer = state.isMockMode && createMockDrawer(
       MOCK_STATE_PRESETS,
       state.activePresetId,
       this.isMockDrawerOpen,
@@ -319,7 +351,7 @@ export class BeamAppController {
           'mx-auto mt-8 mb-10 w-full max-w-[540px] px-4 text-center text-[11.5px] text-ink-subtle sm:px-0',
       },
       el('p', {
-        text: 'BeamP2P · Protokol v1 · Koneksi P2P WebRTC DataChannel (belum terhubung ke backend pada Phase 3)',
+        text: state.isMockMode ? 'BeamP2P · Simulasi lokal' : 'BeamP2P · WebSocket v1 · Hanya pemasangan perangkat',
       }),
     );
 

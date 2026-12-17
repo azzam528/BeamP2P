@@ -1,4 +1,6 @@
 import {
+  DEFAULT_ROOM_TTL_SEC,
+  MAX_WS_MESSAGE_BYTES,
   MAX_ICE_CANDIDATE_BYTES,
   MAX_SDP_BYTES,
   MAX_SDP_MID_BYTES,
@@ -224,6 +226,9 @@ function isValidIceCandidatePayload(
  * Mengembalikan null bila struktur, versi, tipe, atau field tidak sah.
  */
 export function parseWsServerMessage(rawJson: string): WsServerMessage | null {
+  if (rawJson.length > MAX_WS_MESSAGE_BYTES || utf8ByteLength(rawJson) > MAX_WS_MESSAGE_BYTES) {
+    return null;
+  }
   let parsed: unknown;
   try {
     parsed = JSON.parse(rawJson);
@@ -242,7 +247,8 @@ export function parseWsServerMessage(rawJson: string): WsServerMessage | null {
         ROOM_CODE_PATTERN.test(parsed['code']) &&
         typeof parsed['ttlSec'] === 'number' &&
         Number.isInteger(parsed['ttlSec']) &&
-        parsed['ttlSec'] > 0
+        parsed['ttlSec'] > 0 &&
+        parsed['ttlSec'] <= DEFAULT_ROOM_TTL_SEC
       ) {
         return {
           v: PROTOCOL_VERSION,
