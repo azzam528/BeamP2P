@@ -1,0 +1,291 @@
+import {
+  DEFAULT_ROOM_TTL_SEC,
+  PROTOCOL_VERSION,
+  ROOM_CODE_LENGTH,
+} from '../config/protocol.ts';
+import type { PeerRole, SessionAction, SessionState } from './types.ts';
+
+export function createInitialState(
+  maxReceiverBytes: number,
+  role: PeerRole = 'sender',
+): SessionState {
+  return {
+    protocolVersion: PROTOCOL_VERSION,
+    generationId: 1,
+    role,
+    phase: 'idle',
+    maxReceiverBytes,
+    isMockMode: true,
+    selectedFile: null,
+    joinCodeInput: '',
+    roomCode: null,
+    roomTtlSec: null,
+    isJoining: false,
+    verificationCode: null,
+    offeredFile: null,
+    approvalDecisionLocked: false,
+    effectiveMaxBytes: null,
+    transfer: null,
+    receivedFile: null,
+    outcomeCode: null,
+    outcomeMessage: null,
+    localNotice: null,
+    announcement:
+      role === 'sender'
+        ? 'Mode Kirim aktif. Pilih satu file untuk memulai.'
+        : 'Mode Terima aktif. Masukkan kode ruang enam digit.',
+    activePresetId: null,
+  };
+}
+
+/** Sanitasi input kode room: hanya digit ASCII, maksimal 6 karakter. */
+export function sanitizeJoinCodeInput(raw: string): string {
+  return raw.replace(/[^0-9]/g, '').slice(0, ROOM_CODE_LENGTH);
+}
+
+/**
+ * Reducer murni untuk mengelola 8 tahap state UI BeamP2P (PRD bagian 4).
+ * Tidak ada side effect DOM, timer, atau jaringan di dalam fungsi ini.
+ */
+export function sessionReducer(
+  state: SessionState,
+  action: SessionAction,
+): SessionState {
+  switch (action.type) {
+    case 'SWITCH_ROLE': {
+      if (state.role === action.role && state.phase === 'idle') {
+        return state;
+      }
+      // Berpindah peran hanya mereset sesi aktif jika diperlukan, naikkan generationId.
+      return {
+        ...createInitialState(state.maxReceiverBytes, action.role),
+        generationId: state.generationId + 1,
+      };
+    }
+
+    case 'SET_MAX_RECEIVER_BYTES':
+      return {
+        ...state,
+        maxReceiverBytes: action.bytes,
+        localNotice: null,
+      };
+
+    case 'SET_SELECTED_FILE':
+      return {
+        ...state,
+        selectedFile: action.file,
+        localNotice: null,
+        activePresetId: null,
+        announcement: action.file
+          ? `File dipilih: ${action.file.name}. Siap membuat ruang.`
+          : 'Pilihan file dibersihkan.',
+      };
+
+    case 'SET_JOIN_CODE_INPUT': {
+      const cleaned = sanitizeJoinCodeInput(action.value);
+      return {
+        ...state,
+        joinCodeInput: cleaned,
+        localNotice: null,
+        activePresetId: null,
+      };
+    }
+
+    case 'SET_LOCAL_NOTICE':
+      return {
+        ...state,
+        localNotice: action.notice,
+        announcement: action.notice ? action.notice.message : state.announcement,
+      };
+
+    case 'START_WAITING_SENDER':
+      return {
+        ...state,
+        generationId: state.generationId + 1,
+        role: 'sender',
+        phase: 'waiting',
+        roomCode: action.roomCode,
+        roomTtlSec: action.ttlSec,
+        isJoining: false,
+        verificationCode: null,
+        offeredFile: null,
+        approvalDecisionLocked: false,
+        transfer: null,
+        receivedFile: null,
+        outcomeCode: null,
+        outcomeMessage: null,
+        localNotice: null,
+        activePresetId: null,
+        announcement: `Ruang ${action.roomCode.split('').join(' ')} dibuat. Menunggu penerima bergabung.`,
+      };
+
+    case 'START_JOINING_RECEIVER':
+      return {
+        ...state,
+        generationId: state.generationId + 1,
+        role: 'receiver',
+        phase: 'waiting',
+        roomCode: action.roomCode,
+        joinCodeInput: action.roomCode,
+        roomTtlSec: DEFAULT_ROOM_TTL_SEC,
+        isJoining: true,
+        verificationCode: null,
+        offeredFile: null,
+        approvalDecisionLocked: false,
+        transfer: null,
+        receivedFile: null,
+        outcomeCode: null,
+        outcomeMessage: null,
+        localNotice: null,
+        activePresetId: null,
+        announcement: 'Menghubungkan ke ruang. Mohon tunggu.',
+      };
+
+    case 'TICK_ROOM_TTL': {
+      if (state.phase !== 'waiting' || state.roomTtlSec === null) {
+        return state;
+      }
+      const next = Math.max(0, state.roomTtlSec - 1);
+      return { ...state, roomTtlSec: next };
+    }
+
+    case 'ENTER_CONNECTING':
+      return {
+        ...state,
+        phase: 'connecting',
+        roomCode: action.roomCode,
+        isJoining: false,
+        roomTtlSec: null,
+        localNotice: null,
+        announcement: 'Kedua perangkat bergabung. Membuka koneksi langsung.',
+      };
+
+    case 'ENTER_HANDSHAKING':
+      return {
+        ...state,
+        phase: 'handshaking',
+        verificationCode: action.verificationCode,
+        effectiveMaxBytes: action.effectiveMaxBytes,
+        announcement: `Koneksi terbuka. Cocokkan kode verifikasi ${action.verificationCode}.`,
+      };
+
+    case 'ENTER_WAITING_APPROVAL':
+      return {
+        ...state,
+        phase: 'waiting_approval',
+        offeredFile: action.offeredFile,
+        approvalDecisionLocked: false,
+        announcement:
+          state.role === 'sender'
+            ? 'Menunggu persetujuan penerima.'
+            : `Penawaran file masuk: ${action.offeredFile.name}. Pilih Terima atau Tolak.`,
+      };
+
+    case 'LOCK_APPROVAL_DECISION':
+      return {
+        ...state,
+        approvalDecisionLocked: true,
+      };
+
+    case 'ENTER_TRANSFERRING':
+      return {
+        ...state,
+        phase: 'transferring',
+        transfer: {
+          bytesTransferred: 0,
+          totalBytes: action.totalBytes,
+          bytesPerSecond: null,
+          etaSeconds: null,
+          awaitingConfirmation: false,
+          reconnecting: false,
+        },
+        announcement: 'Transfer file dimulai.',
+      };
+
+    case 'UPDATE_TRANSFER': {
+      if (state.phase !== 'transferring') {
+        return state;
+      }
+      return {
+        ...state,
+        transfer: action.metrics,
+        announcement: action.metrics.awaitingConfirmation
+          ? 'Semua data terkirim. Menunggu konfirmasi penerima.'
+          : state.announcement,
+      };
+    }
+
+    case 'ENTER_COMPLETED': {
+      const total =
+        state.transfer?.totalBytes ??
+        state.offeredFile?.size ??
+        state.selectedFile?.size ??
+        0;
+      return {
+        ...state,
+        phase: 'completed',
+        transfer: {
+          bytesTransferred: total,
+          totalBytes: total,
+          bytesPerSecond: null,
+          etaSeconds: null,
+          awaitingConfirmation: false,
+          reconnecting: false,
+        },
+        receivedFile: action.receivedFile ?? state.receivedFile,
+        outcomeCode: null,
+        outcomeMessage: null,
+        announcement:
+          state.role === 'sender'
+            ? 'Transfer selesai. File telah diterima perangkat tujuan.'
+            : 'File siap disimpan ke perangkat Anda.',
+      };
+    }
+
+    case 'ENTER_ERROR':
+      return {
+        ...state,
+        phase: 'error',
+        isJoining: false,
+        roomTtlSec: null,
+        outcomeCode: action.code,
+        outcomeMessage: action.message,
+        receivedFile: null,
+        announcement: `Terjadi kesalahan: ${action.message}`,
+      };
+
+    case 'ENTER_CANCELLED':
+      return {
+        ...state,
+        phase: 'cancelled',
+        isJoining: false,
+        roomTtlSec: null,
+        outcomeCode: action.code,
+        outcomeMessage: action.message,
+        receivedFile: null,
+        announcement: `Sesi dibatalkan: ${action.message}`,
+      };
+
+    case 'APPLY_SNAPSHOT': {
+      const nextRole = action.state.role ?? state.role;
+      const base = createInitialState(state.maxReceiverBytes, nextRole);
+      return {
+        ...base,
+        ...action.state,
+        generationId: state.generationId + 1,
+        activePresetId: action.presetId,
+      };
+    }
+
+    case 'RESET': {
+      const keepRole = action.keepRole ?? true;
+      const nextRole = keepRole ? state.role : 'sender';
+      const base = createInitialState(state.maxReceiverBytes, nextRole);
+      return {
+        ...base,
+        generationId: state.generationId + 1,
+        selectedFile: action.keepFile ? state.selectedFile : null,
+      };
+    }
+  }
+}
