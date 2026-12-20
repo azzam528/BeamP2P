@@ -4,10 +4,13 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"sync"
 	"time"
 	"unicode/utf8"
 
 	gorilla "github.com/gorilla/websocket"
+
+	"github.com/azzam528/BeamP2P/server/internal/room"
 )
 
 const (
@@ -29,6 +32,9 @@ func allowedOrigin(r *http.Request) bool {
 }
 
 type Handler struct {
+	init       sync.Once
+	rooms      *room.Registry
+	slots      chan struct{}
 	pingPeriod time.Duration
 	pongWait   time.Duration
 }
@@ -53,14 +59,34 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	conn.SetPongHandler(refresh)
 
+	h.init.Do(func() {
+		h.rooms = room.New()
+		h.slots = make(chan struct{}, room.MaxSockets)
+	})
+	select {
+	case h.slots <- struct{}{}:
+		defer func() { <-h.slots }()
+	default:
+		_ = writeMessage(conn, errorMessage("SERVER_BUSY"))
+		closeWith(conn, 1013, "busy")
+		return
+	}
+	peer := room.NewPeer()
+	free := time.AfterFunc(room.Free, func() { h.rooms.TimeoutFree(peer) })
+	defer free.Stop()
+	diagnostics := make(chan Message)
 	stop := make(chan struct{})
 	done := make(chan struct{})
-	go h.heartbeat(conn, stop, done)
+	go func() {
+		defer close(done)
+		defer conn.Close()
+		h.writePump(conn, peer, diagnostics, stop)
+	}()
 	defer func() {
+		h.rooms.Disconnect(peer)
 		close(stop)
 		<-done
 	}()
-
 	for {
 		kind, data, err := conn.ReadMessage()
 		if err != nil {
@@ -79,14 +105,22 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			closeWith(conn, gorilla.CloseInvalidFramePayloadData, "invalid UTF-8")
 			return
 		}
-		response := responseFor(data)
-		if err := conn.SetWriteDeadline(time.Now().Add(writeWait)); err != nil {
-			return
-		}
-		if err := conn.WriteJSON(response); err != nil {
-			return
+		response := dispatch(data, h.rooms, peer)
+		if response.Type != "" {
+			select {
+			case diagnostics <- response:
+			case <-done:
+				return
+			}
 		}
 	}
+}
+
+func writeMessage(conn *gorilla.Conn, m Message) error {
+	if err := conn.SetWriteDeadline(time.Now().Add(writeWait)); err != nil {
+		return err
+	}
+	return conn.WriteJSON(m)
 }
 
 func closeWith(conn *gorilla.Conn, code int, reason string) {
@@ -94,20 +128,37 @@ func closeWith(conn *gorilla.Conn, code int, reason string) {
 	_ = conn.WriteControl(gorilla.CloseMessage, gorilla.FormatCloseMessage(code, reason), time.Now().Add(writeWait))
 }
 
-func (h *Handler) heartbeat(conn *gorilla.Conn, stop <-chan struct{}, done chan<- struct{}) {
-	defer close(done)
+func (h *Handler) writePump(conn *gorilla.Conn, peer *room.Peer, diagnostics <-chan Message, stop <-chan struct{}) {
 	ticker := time.NewTicker(h.pingPeriod)
 	defer ticker.Stop()
 	for {
 		select {
-		case <-ticker.C:
-			// WriteControl can run alongside WriteJSON without changing its deadline.
-			if err := conn.WriteControl(gorilla.PingMessage, nil, time.Now().Add(writeWait)); err != nil {
-				_ = conn.Close()
-				return
-			}
 		case <-stop:
 			return
+		case <-ticker.C:
+			if conn.WriteControl(gorilla.PingMessage, nil, time.Now().Add(writeWait)) != nil {
+				return
+			}
+		case m := <-diagnostics:
+			if writeMessage(conn, m) != nil {
+				return
+			}
+		case e := <-peer.Events():
+			if writeMessage(conn, roomMessage(e)) != nil {
+				return
+			}
+			switch e.Type {
+			case "error":
+				code := gorilla.ClosePolicyViolation
+				if e.Code == "SERVER_BUSY" {
+					code = 1013
+				}
+				closeWith(conn, code, e.Code)
+				return
+			case "peer-left":
+				closeWith(conn, gorilla.CloseNormalClosure, e.Reason)
+				return
+			}
 		}
 	}
 }
