@@ -1,0 +1,337 @@
+import { detectDeviceProfile, type DeviceProfile } from '../config/deviceProfile.ts';
+import {
+  MAX_SENDER_BYTES,
+  ROOM_CODE_PATTERN,
+} from '../config/protocol.ts';
+import { MockSessionDriver } from '../mock/driver.ts';
+import { MOCK_SAMPLE_FILES, MOCK_STATE_PRESETS } from '../mock/presets.ts';
+import {
+  createInitialState,
+  sessionReducer,
+} from '../session/reducer.ts';
+import type { SessionAction, SessionState } from '../session/types.ts';
+import { sanitizeFilename, sanitizeMimeType } from '../transfer/metadata.ts';
+import { formatBinarySize, formatCountdown } from '../transfer/metrics.ts';
+import { createHeader } from '../ui/components/header.ts';
+import { createMockDrawer } from '../ui/components/mockDrawer.ts';
+import { createModeSwitch } from '../ui/components/modeSwitch.ts';
+import { createPrivacyNote } from '../ui/components/privacyNote.ts';
+import { createFlowStepper } from '../ui/components/stepper.ts';
+import { clear, el } from '../ui/dom.ts';
+import { consumeJoinCodeFragment } from '../ui/utils/joinFragment.ts';
+import { createActiveView } from '../ui/views/activeViews.ts';
+import { createIdleView } from '../ui/views/idleView.ts';
+import {
+  createCompletedView,
+  createTerminalErrorView,
+} from '../ui/views/terminalViews.ts';
+import { describeOutcome } from './messages.ts';
+
+/**
+ * Composition root aplikasi BeamP2P.
+ * Menghubungkan state reducer (`session/`), driver simulasi (`mock/`),
+ * dan renderer DOM (`ui/`). Pada tahap integrasi backend nanti,
+ * hanya driver yang diganti dengan `WebSocketSignalingClient` + WebRTC engine.
+ */
+export class BeamAppController {
+  private readonly root: HTMLElement;
+  private readonly profile: DeviceProfile;
+  private readonly liveRegion: HTMLElement;
+  private readonly driver: MockSessionDriver;
+  private state: SessionState;
+  private isMockDrawerOpen = false;
+
+  constructor(root: HTMLElement) {
+    this.root = root;
+    this.profile = detectDeviceProfile();
+    this.state = createInitialState(this.profile.defaultMaxBytes, 'sender');
+    this.driver = new MockSessionDriver(
+      (action) => this.dispatch(action),
+      () => this.state.generationId,
+    );
+
+    this.liveRegion = el('div', {
+      className: 'sr-only',
+      attrs: { 'aria-live': 'polite', 'aria-atomic': 'true' },
+    });
+
+    // Baca tautan QR `#join=XXXXXX` sekali dan bersihkan URL (PRD 7.1).
+    const initialJoinCode = consumeJoinCodeFragment();
+    if (initialJoinCode) {
+      this.state = {
+        ...this.state,
+        role: 'receiver',
+        joinCodeInput: initialJoinCode,
+        announcement: `Kode ruang ${initialJoinCode.split('').join(' ')} dimuat dari tautan. Tekan Gabung untuk melanjutkan.`,
+      };
+    }
+
+    this.render();
+  }
+
+  private dispatch(action: SessionAction): void {
+    const prev = this.state;
+    this.state = sessionReducer(prev, action);
+
+    // Perbarui pengumuman aksesibilitas jika berubah.
+    if (this.state.announcement !== prev.announcement) {
+      this.liveRegion.textContent = this.state.announcement;
+    }
+
+    // Pembaruan ringan tanpa re-render penuh agar input & QR tidak berkedip.
+    if (action.type === 'SET_JOIN_CODE_INPUT') {
+      return;
+    }
+    if (action.type === 'TICK_ROOM_TTL') {
+      this.patchTtlDisplay();
+      if (this.state.roomTtlSec === 0) {
+        this.driver.stop();
+        this.dispatch({
+          type: 'ENTER_ERROR',
+          code: 'ROOM_EXPIRED',
+          message: describeOutcome('ROOM_EXPIRED'),
+        });
+      }
+      return;
+    }
+
+    this.render();
+  }
+
+  private patchTtlDisplay(): void {
+    const node = this.root.querySelector<HTMLElement>('[data-ttl-value="true"]');
+    if (node && this.state.roomTtlSec !== null) {
+      node.textContent = formatCountdown(this.state.roomTtlSec);
+    }
+  }
+
+  private handlePickFiles(files: FileList | null): void {
+    if (!files || files.length === 0) return;
+
+    // FR-01: Hanya 1 file per ruang.
+    if (files.length > 1) {
+      this.dispatch({
+        type: 'SET_LOCAL_NOTICE',
+        notice: {
+          tone: 'error',
+          message:
+            'Pilih tepat satu file per ruang. Pengiriman multi-file belum tersedia pada MVP.',
+        },
+      });
+      return;
+    }
+
+    const file = files.item(0);
+    if (!file) return;
+
+    // FR-01: Validasi batas sender sebelum membuat room (file 0 byte valid).
+    if (file.size > MAX_SENDER_BYTES) {
+      this.dispatch({
+        type: 'SET_LOCAL_NOTICE',
+        notice: {
+          tone: 'error',
+          message: `Ukuran file (${formatBinarySize(file.size)}) melebihi batas pengirim ${formatBinarySize(MAX_SENDER_BYTES)}.`,
+        },
+      });
+      return;
+    }
+
+    this.dispatch({
+      type: 'SET_SELECTED_FILE',
+      file: {
+        name: sanitizeFilename(file.name),
+        size: file.size,
+        mime: sanitizeMimeType(file.type),
+        lastModified: file.lastModified,
+      },
+    });
+  }
+
+  private handleCreateRoom(): void {
+    if (!this.state.selectedFile) {
+      this.dispatch({
+        type: 'SET_LOCAL_NOTICE',
+        notice: {
+          tone: 'warning',
+          message: 'Pilih satu file terlebih dahulu sebelum membuat ruang.',
+        },
+      });
+      return;
+    }
+    this.driver.startSenderWaiting(
+      this.state.selectedFile,
+      this.state.maxReceiverBytes,
+    );
+  }
+
+  private handleJoinRoom(rawCode: string): void {
+    const code = rawCode.trim();
+    // FR-03: Tolak format salah secara lokal tanpa mengirim request join.
+    if (!ROOM_CODE_PATTERN.test(code)) {
+      this.dispatch({
+        type: 'SET_LOCAL_NOTICE',
+        notice: {
+          tone: 'error',
+          message: 'Masukkan tepat enam angka (contoh: 042731).',
+        },
+      });
+      return;
+    }
+    this.driver.startReceiverJoin(code, this.state.maxReceiverBytes);
+  }
+
+  private renderMainContent(): HTMLElement {
+    const state = this.state;
+
+    switch (state.phase) {
+      case 'idle':
+        return createIdleView(state, this.profile, {
+          onPickFiles: (files) => this.handlePickFiles(files),
+          onClearFile: () =>
+            this.dispatch({ type: 'SET_SELECTED_FILE', file: null }),
+          onCreateRoom: () => this.handleCreateRoom(),
+          onJoinCodeChange: (value) =>
+            this.dispatch({ type: 'SET_JOIN_CODE_INPUT', value }),
+          onJoinRoom: (code) => this.handleJoinRoom(code),
+          onLimitChange: (bytes) =>
+            this.dispatch({ type: 'SET_MAX_RECEIVER_BYTES', bytes }),
+        });
+
+      case 'waiting':
+      case 'connecting':
+      case 'handshaking':
+      case 'waiting_approval':
+      case 'transferring':
+        return createActiveView(state, {
+          onCancel: () => this.driver.cancel(),
+          onMockPeerJoined: () => {
+            if (state.roomCode) {
+              this.driver.simulatePeerJoinedAsSender(
+                state.roomCode,
+                state.maxReceiverBytes,
+              );
+            }
+          },
+          onApproveVerification: () => {
+            const file = state.selectedFile ?? MOCK_SAMPLE_FILES.photo;
+            this.driver.senderApproveVerification(file);
+          },
+          onRejectVerification: () => this.driver.verificationMismatch(),
+          onAcceptFile: () => {
+            const file = state.offeredFile ?? MOCK_SAMPLE_FILES.pdf;
+            this.driver.receiverAccept(file);
+          },
+          onDeclineFile: () => this.driver.receiverDecline(),
+        });
+
+      case 'completed':
+        return createCompletedView(state, {
+          onReset: () => {
+            this.driver.stop();
+            this.dispatch({ type: 'RESET', keepRole: true, keepFile: false });
+          },
+          onMockSaveFile: () => {
+            // Pada integrasi WebRTC berikutnya, tombol ini memicu unduhan Blob nyata.
+          },
+        });
+
+      case 'error':
+      case 'cancelled':
+        return createTerminalErrorView(state, {
+          onReset: () => {
+            this.driver.stop();
+            this.dispatch({
+              type: 'RESET',
+              keepRole: true,
+              keepFile: state.role === 'sender',
+            });
+          },
+          onMockSaveFile: () => undefined,
+        });
+    }
+  }
+
+  private render(): void {
+    const state = this.state;
+    clear(this.root);
+
+    const header = createHeader(() => {
+      this.driver.stop();
+      this.dispatch({ type: 'RESET', keepRole: false, keepFile: false });
+    });
+
+    const showModeSwitch = state.phase === 'idle';
+    const showStepper =
+      state.phase === 'waiting' ||
+      state.phase === 'connecting' ||
+      state.phase === 'handshaking' ||
+      state.phase === 'waiting_approval' ||
+      state.phase === 'transferring';
+
+    const card = el(
+      'section',
+      {
+        className:
+          'mx-auto w-full max-w-[540px] rounded-[24px] border border-line bg-surface p-6 shadow-card sm:p-8',
+        attrs: { 'aria-label': 'Area transfer file BeamP2P' },
+      },
+      showModeSwitch
+        ? el(
+            'div',
+            { className: 'mb-6' },
+            createModeSwitch(state.role, (role) => {
+              this.driver.stop();
+              this.dispatch({ type: 'SWITCH_ROLE', role });
+            }),
+          )
+        : null,
+      showStepper ? createFlowStepper(state.phase) : null,
+      this.renderMainContent(),
+    );
+
+    const privacyNote =
+      state.phase === 'idle'
+        ? el('div', { className: 'mx-auto w-full max-w-[540px]' }, createPrivacyNote())
+        : null;
+
+    const mockDrawer = createMockDrawer(
+      MOCK_STATE_PRESETS,
+      state.activePresetId,
+      this.isMockDrawerOpen,
+      () => {
+        this.isMockDrawerOpen = !this.isMockDrawerOpen;
+        this.render();
+      },
+      (preset) => {
+        this.driver.stop();
+        this.dispatch({
+          type: 'APPLY_SNAPSHOT',
+          state: preset.state,
+          presetId: preset.id,
+        });
+      },
+    );
+
+    const footer = el(
+      'footer',
+      {
+        className:
+          'mx-auto mt-8 mb-10 w-full max-w-[540px] px-4 text-center text-[11.5px] text-ink-subtle sm:px-0',
+      },
+      el('p', {
+        text: 'BeamP2P · Protokol v1 · Koneksi P2P WebRTC DataChannel (belum terhubung ke backend pada Phase 3)',
+      }),
+    );
+
+    const shell = el(
+      'div',
+      { className: 'flex min-h-dvh flex-col px-4 sm:px-6' },
+      header,
+      el('main', { className: 'flex-1' }, card, privacyNote, mockDrawer),
+      footer,
+      this.liveRegion,
+    );
+
+    this.root.appendChild(shell);
+  }
+}
