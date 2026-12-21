@@ -77,7 +77,7 @@ function renderSelectedFileCard(
       'button',
       {
         className:
-          'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-ink-subtle transition-colors hover:bg-surface hover:text-ink',
+          'flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-ink-subtle transition-colors hover:bg-surface hover:text-ink',
         attrs: {
           type: 'button',
           'aria-label': `Hapus pilihan file ${file.name}`,
@@ -124,7 +124,7 @@ function renderLimitSelector(
 
   return el(
     'div',
-    { className: 'flex items-center justify-between gap-2 pt-1' },
+    { className: 'flex flex-wrap items-center justify-between gap-2 pt-1' },
     el('label', {
       className: 'text-xs text-ink-subtle',
       text: `Batas terima (${profile.label})`,
@@ -159,7 +159,7 @@ function createSenderIdleView(
     'div',
     {
       className: [
-        'group relative flex cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed px-6 py-10 text-center transition-all duration-150',
+        'group relative flex cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed px-4 py-8 text-center transition-all duration-150 sm:px-6 sm:py-10',
         state.selectedFile
           ? 'border-line bg-surface-subtle/40 py-6 hover:border-line-strong hover:bg-surface-subtle/70'
           : 'border-line-strong bg-surface-subtle/45 hover:border-accent/60 hover:bg-accent-soft/45',
@@ -218,23 +218,51 @@ function createSenderIdleView(
     ? renderSelectedFileCard(state.selectedFile, callbacks.onClearFile)
     : null;
 
+  const createBtnLabel = el('span', {
+    text: state.isJoining ? 'Membuat ruang...' : 'Buat ruang',
+  });
+  const createBtnIcon = el(
+    'span',
+    { className: 'inline-flex shrink-0 items-center justify-center' },
+    state.isJoining
+      ? el('span', { className: 'animate-spin-slow' }, icons.loader('w-4 h-4'))
+      : icons.arrowRight('w-4 h-4'),
+  );
+
+  let isSubmitting = Boolean(state.isJoining);
+
   const createBtn = el(
     'button',
     {
       className: [
-        'flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold transition-all duration-150',
-        state.selectedFile
+        'flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold transition-all duration-150',
+        state.selectedFile && !isSubmitting
           ? 'bg-accent text-white shadow-button hover:bg-accent-hover active:scale-[0.995]'
           : 'cursor-not-allowed bg-surface-subtle text-ink-subtle',
       ].join(' '),
       attrs: {
         type: 'button',
-        disabled: !state.selectedFile ? true : undefined,
+        disabled: !state.selectedFile || isSubmitting ? true : undefined,
+        'aria-busy': isSubmitting ? 'true' : undefined,
       },
-      on: { click: callbacks.onCreateRoom },
+      on: {
+        click: () => {
+          if (isSubmitting || !state.selectedFile) return;
+          isSubmitting = true;
+          createBtn.disabled = true;
+          createBtn.setAttribute('aria-busy', 'true');
+          createBtn.className =
+            'flex min-h-[46px] w-full cursor-not-allowed items-center justify-center gap-2 rounded-xl bg-accent/80 px-4 py-3 text-sm font-semibold text-white shadow-button transition-all duration-150';
+          createBtnIcon.replaceChildren(
+            el('span', { className: 'animate-spin-slow' }, icons.loader('w-4 h-4')),
+          );
+          createBtnLabel.textContent = 'Membuat ruang...';
+          callbacks.onCreateRoom();
+        },
+      },
     },
-    el('span', { text: 'Buat ruang' }),
-    icons.arrowRight('w-4 h-4'),
+    createBtnIcon,
+    createBtnLabel,
   );
 
   return el(
@@ -260,65 +288,311 @@ function createSenderIdleView(
   );
 }
 
+interface ParsedJoinInput {
+  readonly code: string;
+  readonly hadNonDigits: boolean;
+  readonly wasTruncated: boolean;
+  readonly fromJoinUrl: boolean;
+}
+
+/**
+ * Mengekstrak kode ruang 6 digit sebagai string murni (nol di depan selalu terjaga).
+ * Mendukung tempel kode biasa ("042731"), berpemisah ("042 731" / "042-731"),
+ * maupun tautan QR penuh ("https://origin/#join=042731").
+ */
+function parseJoinCodeInput(raw: string): ParsedJoinInput {
+  const trimmed = raw.trim();
+  const fragmentMatch = /#join=([0-9]{6})/i.exec(trimmed);
+  if (fragmentMatch && fragmentMatch[1]) {
+    return {
+      code: fragmentMatch[1],
+      hadNonDigits: false,
+      wasTruncated: false,
+      fromJoinUrl: true,
+    };
+  }
+
+  const digitsOnly = trimmed.replace(/[^0-9]/g, '');
+  const hadNonDigits = /[^0-9\s\-·.]/.test(trimmed);
+  const wasTruncated = digitsOnly.length > ROOM_CODE_LENGTH;
+  return {
+    code: digitsOnly.slice(0, ROOM_CODE_LENGTH),
+    hadNonDigits,
+    wasTruncated,
+    fromJoinUrl: false,
+  };
+}
+
 function createReceiverIdleView(
   state: SessionState,
   profile: DeviceProfile,
   callbacks: IdleViewCallbacks,
 ): HTMLElement {
-  const isCodeComplete = ROOM_CODE_PATTERN.test(state.joinCodeInput);
+  let isSubmitting = Boolean(state.isJoining);
+  let hasAttemptedSubmit = false;
+  const initialCode = state.joinCodeInput.replace(/[^0-9]/g, '').slice(0, ROOM_CODE_LENGTH);
+
+  const joinBtnIcon = el(
+    'span',
+    { className: 'inline-flex shrink-0 items-center justify-center' },
+    isSubmitting
+      ? el('span', { className: 'animate-spin-slow' }, icons.loader('w-4 h-4'))
+      : icons.arrowRight('w-4 h-4'),
+  );
+  const joinBtnLabel = el('span', {
+    text: isSubmitting ? 'Menghubungkan ke ruang...' : 'Gabung ke ruang',
+  });
 
   const joinBtn = el(
     'button',
     {
       className: [
-        'flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold transition-all duration-150',
-        isCodeComplete
+        'flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold transition-all duration-150',
+        ROOM_CODE_PATTERN.test(initialCode) && !isSubmitting
           ? 'bg-accent text-white shadow-button hover:bg-accent-hover active:scale-[0.995]'
-          : 'cursor-not-allowed bg-surface-subtle text-ink-subtle',
+          : isSubmitting
+            ? 'cursor-not-allowed bg-accent/80 text-white shadow-button'
+            : 'cursor-not-allowed bg-surface-subtle text-ink-subtle',
       ].join(' '),
       attrs: {
         type: 'submit',
-        disabled: !isCodeComplete ? true : undefined,
+        disabled: !ROOM_CODE_PATTERN.test(initialCode) || isSubmitting ? true : undefined,
+        'aria-busy': isSubmitting ? 'true' : undefined,
       },
     },
-    el('span', { text: 'Gabung ke ruang' }),
-    icons.arrowRight('w-4 h-4'),
+    joinBtnIcon,
+    joinBtnLabel,
   );
+
+  const clearCodeBtn = el(
+    'button',
+    {
+      className: [
+        'absolute top-1/2 right-2.5 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-ink-subtle transition-colors hover:bg-surface-subtle hover:text-ink',
+        initialCode.length > 0 && !isSubmitting ? '' : 'hidden',
+      ].join(' '),
+      attrs: {
+        type: 'button',
+        'aria-label': 'Bersihkan kode ruang',
+        disabled: isSubmitting ? true : undefined,
+      },
+    },
+    icons.close('w-4 h-4'),
+  );
+
+  const digitDots = Array.from({ length: ROOM_CODE_LENGTH }, (_, idx) =>
+    el('span', {
+      className: [
+        'h-1.5 flex-1 rounded-full transition-colors duration-150',
+        idx < initialCode.length ? 'bg-accent' : 'bg-line',
+      ].join(' '),
+      attrs: { 'aria-hidden': 'true' },
+    }),
+  );
+
+  const digitCounter = el('span', {
+    className: 'shrink-0 text-[11px] font-medium text-ink-subtle tabular-nums',
+    text: `${initialCode.length}/${ROOM_CODE_LENGTH} digit`,
+  });
+
+  const feedbackText = el('p', {
+    className: 'text-center text-xs text-ink-subtle',
+    text: 'Masukkan 6 angka persis seperti di layar pengirim, termasuk nol di depan.',
+    attrs: {
+      id: 'beam-room-code-hint',
+      'aria-live': 'polite',
+    },
+  });
 
   const codeInput = el('input', {
     className:
-      'w-full rounded-2xl border border-line bg-surface-subtle/50 px-4 py-4 text-center font-mono text-[28px] font-semibold tracking-[0.28em] text-ink tabular-nums placeholder:text-ink-subtle/45 transition-colors hover:border-line-strong focus:border-accent focus:bg-surface',
+      'w-full rounded-2xl border border-line bg-surface-subtle/50 px-11 py-4 text-center font-mono text-[24px] font-semibold tracking-[0.2em] text-ink tabular-nums placeholder:text-ink-subtle/40 transition-colors hover:border-line-strong focus:border-accent focus:bg-surface disabled:cursor-not-allowed disabled:opacity-65 sm:px-12 sm:text-[28px] sm:tracking-[0.28em]',
     attrs: {
       type: 'text',
       id: 'beam-room-code-input',
       inputmode: 'numeric',
+      pattern: '[0-9]*',
       autocomplete: 'one-time-code',
+      spellcheck: 'false',
+      autocapitalize: 'off',
+      autocorrect: 'off',
       maxlength: ROOM_CODE_LENGTH,
       placeholder: '000000',
-      value: state.joinCodeInput,
+      value: initialCode,
+      disabled: isSubmitting ? true : undefined,
       'aria-describedby': 'beam-room-code-hint',
       'aria-label': 'Kode ruang enam digit',
-    },
-    on: {
-      input: () => {
-        const cleaned = codeInput.value
-          .replace(/[^0-9]/g, '')
-          .slice(0, ROOM_CODE_LENGTH);
-        if (codeInput.value !== cleaned) {
-          codeInput.value = cleaned;
-        }
-        callbacks.onJoinCodeChange(cleaned);
-        const valid = ROOM_CODE_PATTERN.test(cleaned);
-        joinBtn.disabled = !valid;
-        joinBtn.className = [
-          'flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold transition-all duration-150',
-          valid
-            ? 'bg-accent text-white shadow-button hover:bg-accent-hover active:scale-[0.995]'
-            : 'cursor-not-allowed bg-surface-subtle text-ink-subtle',
-        ].join(' ');
-      },
+      'aria-invalid': 'false',
     },
   });
+
+  const syncVisualState = (
+    value: string,
+    extraNote?: { tone: 'info' | 'warning' | 'error' | 'success'; message: string },
+  ): void => {
+    const valid = ROOM_CODE_PATTERN.test(value);
+    const missingCount = ROOM_CODE_LENGTH - value.length;
+
+    digitDots.forEach((dot, idx) => {
+      dot.className = [
+        'h-1.5 flex-1 rounded-full transition-colors duration-150',
+        valid
+          ? 'bg-success'
+          : idx < value.length
+            ? 'bg-accent'
+            : hasAttemptedSubmit
+              ? 'bg-danger/35'
+              : 'bg-line',
+      ].join(' ');
+    });
+    digitCounter.textContent = `${value.length}/${ROOM_CODE_LENGTH} digit`;
+
+    clearCodeBtn.classList.toggle('hidden', value.length === 0 || isSubmitting);
+
+    if (!isSubmitting) {
+      joinBtn.disabled = !valid;
+      joinBtn.className = [
+        'flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold transition-all duration-150',
+        valid
+          ? 'bg-accent text-white shadow-button hover:bg-accent-hover active:scale-[0.995]'
+          : 'cursor-not-allowed bg-surface-subtle text-ink-subtle',
+      ].join(' ');
+    }
+
+    const showInvalid = !valid && hasAttemptedSubmit;
+    codeInput.setAttribute('aria-invalid', String(showInvalid));
+    codeInput.classList.toggle('border-danger/60', showInvalid);
+    codeInput.classList.toggle('border-success/50', valid && !isSubmitting);
+    codeInput.classList.toggle('border-line', !showInvalid && (!valid || isSubmitting));
+
+    if (extraNote) {
+      const toneClass =
+        extraNote.tone === 'error'
+          ? 'text-danger'
+          : extraNote.tone === 'warning'
+            ? 'text-warning'
+            : extraNote.tone === 'success'
+              ? 'text-success'
+              : 'text-ink-muted';
+      feedbackText.className = `text-center text-xs font-medium ${toneClass}`;
+      feedbackText.textContent = extraNote.message;
+      return;
+    }
+
+    if (isSubmitting) {
+      feedbackText.className = 'text-center text-xs text-ink-muted';
+      feedbackText.textContent = 'Mengirim permintaan bergabung ke server signaling...';
+    } else if (valid) {
+      feedbackText.className = 'text-center text-xs font-medium text-success';
+      feedbackText.textContent = 'Format kode valid. Tekan Gabung untuk masuk ke ruang.';
+    } else if (hasAttemptedSubmit) {
+      feedbackText.className = 'text-center text-xs font-medium text-danger';
+      feedbackText.textContent = `Kode harus tepat 6 angka (kurang ${missingCount} digit, contoh: 042731).`;
+    } else if (value.length > 0) {
+      feedbackText.className = 'text-center text-xs text-ink-muted';
+      feedbackText.textContent = `Kurang ${missingCount} digit lagi. Nol di depan tetap dipertahankan.`;
+    } else {
+      feedbackText.className = 'text-center text-xs text-ink-subtle';
+      feedbackText.textContent =
+        'Masukkan 6 angka persis seperti di layar pengirim, termasuk nol di depan.';
+    }
+  };
+
+  const applyCodeUpdate = (
+    raw: string,
+    mode: 'input' | 'paste',
+  ): void => {
+    const parsed = parseJoinCodeInput(raw);
+    if (codeInput.value !== parsed.code) {
+      codeInput.value = parsed.code;
+    }
+    callbacks.onJoinCodeChange(parsed.code);
+
+    if (mode === 'paste') {
+      if (parsed.fromJoinUrl) {
+        hasAttemptedSubmit = false;
+        syncVisualState(parsed.code, {
+          tone: 'success',
+          message: 'Kode diekstrak dari tautan BeamP2P. Tekan Gabung untuk melanjutkan.',
+        });
+        return;
+      }
+      if (parsed.code.length === 0) {
+        syncVisualState(parsed.code, {
+          tone: 'warning',
+          message: 'Teks yang ditempel tidak berisi angka kode ruang.',
+        });
+        return;
+      }
+      if (parsed.wasTruncated) {
+        syncVisualState(parsed.code, {
+          tone: 'warning',
+          message: 'Kode lebih dari 6 digit dipotong otomatis menjadi 6 digit pertama.',
+        });
+        return;
+      }
+      if (parsed.hadNonDigits && ROOM_CODE_PATTERN.test(parsed.code)) {
+        hasAttemptedSubmit = false;
+        syncVisualState(parsed.code, {
+          tone: 'success',
+          message: 'Karakter selain angka diabaikan. Kode 6 digit siap digunakan.',
+        });
+        return;
+      }
+      if (parsed.hadNonDigits) {
+        syncVisualState(parsed.code, {
+          tone: 'warning',
+          message: 'Hanya angka 0–9 yang diterima. Periksa kembali kode ruang.',
+        });
+        return;
+      }
+    } else if (parsed.hadNonDigits) {
+      syncVisualState(parsed.code, {
+        tone: 'warning',
+        message: 'Hanya angka 0–9 yang diterima (nol di depan tetap terjaga).',
+      });
+      return;
+    }
+
+    if (ROOM_CODE_PATTERN.test(parsed.code)) {
+      hasAttemptedSubmit = false;
+    }
+    syncVisualState(parsed.code);
+  };
+
+  clearCodeBtn.addEventListener('click', () => {
+    if (isSubmitting) return;
+    hasAttemptedSubmit = false;
+    codeInput.value = '';
+    callbacks.onJoinCodeChange('');
+    syncVisualState('');
+    codeInput.focus();
+  });
+
+  codeInput.addEventListener('input', () => {
+    if (isSubmitting) return;
+    applyCodeUpdate(codeInput.value, 'input');
+  });
+
+  codeInput.addEventListener('paste', (event) => {
+    if (isSubmitting) return;
+    const pastedText = event.clipboardData?.getData('text') ?? '';
+    if (!pastedText) return;
+    event.preventDefault();
+    applyCodeUpdate(pastedText, 'paste');
+  });
+
+  codeInput.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !isSubmitting && codeInput.value.length > 0) {
+      event.preventDefault();
+      hasAttemptedSubmit = false;
+      codeInput.value = '';
+      callbacks.onJoinCodeChange('');
+      syncVisualState('');
+    }
+  });
+
+  syncVisualState(initialCode);
 
   const form = el(
     'form',
@@ -328,7 +602,35 @@ function createReceiverIdleView(
       on: {
         submit: (event) => {
           event.preventDefault();
-          callbacks.onJoinRoom(codeInput.value);
+          if (isSubmitting) return;
+
+          const parsed = parseJoinCodeInput(codeInput.value);
+          if (codeInput.value !== parsed.code) {
+            codeInput.value = parsed.code;
+            callbacks.onJoinCodeChange(parsed.code);
+          }
+
+          if (!ROOM_CODE_PATTERN.test(parsed.code)) {
+            hasAttemptedSubmit = true;
+            syncVisualState(parsed.code);
+            codeInput.focus();
+            return;
+          }
+
+          isSubmitting = true;
+          codeInput.disabled = true;
+          clearCodeBtn.disabled = true;
+          joinBtn.disabled = true;
+          joinBtn.setAttribute('aria-busy', 'true');
+          joinBtn.className =
+            'flex min-h-[46px] w-full cursor-not-allowed items-center justify-center gap-2 rounded-xl bg-accent/80 px-4 py-3 text-sm font-semibold text-white shadow-button transition-all duration-150';
+          joinBtnIcon.replaceChildren(
+            el('span', { className: 'animate-spin-slow' }, icons.loader('w-4 h-4')),
+          );
+          joinBtnLabel.textContent = 'Menghubungkan ke ruang...';
+          syncVisualState(parsed.code);
+
+          callbacks.onJoinRoom(parsed.code);
         },
       },
     },
@@ -340,12 +642,19 @@ function createReceiverIdleView(
         text: 'Kode ruang enam digit',
         attrs: { for: 'beam-room-code-input' },
       }),
-      codeInput,
-      el('p', {
-        className: 'text-center text-xs text-ink-subtle',
-        text: 'Masukkan 6 angka persis seperti di layar pengirim, termasuk nol di depan.',
-        attrs: { id: 'beam-room-code-hint' },
-      }),
+      el(
+        'div',
+        { className: 'relative' },
+        codeInput,
+        clearCodeBtn,
+      ),
+      el(
+        'div',
+        { className: 'flex items-center gap-2 px-1' },
+        el('div', { className: 'flex flex-1 items-center gap-1.5' }, ...digitDots),
+        digitCounter,
+      ),
+      feedbackText,
     ),
     renderLocalNotice(state),
     joinBtn,

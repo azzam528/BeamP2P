@@ -87,4 +87,43 @@ export const icons = {
       className,
       2,
     ),
+  refresh: (className = 'w-4 h-4') =>
+    svgIcon(
+      '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+      className,
+      2,
+    ),
+  users: (className = 'w-5 h-5') =>
+    svgIcon(
+      '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+      className,
+    ),
+  link: (className = 'w-4 h-4') =>
+    svgIcon(
+      '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+      className,
+      2,
+    ),
+  serverOff: (className = 'w-5 h-5') =>
+    svgIcon(
+      '<path d="M7 2h13a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-5"/><path d="M10 10 2.5 2.5C2 2 2 2.5 2 5v3a2 2 0 0 0 2 2h6z"/><path d="M22 17v-1a2 2 0 0 0-2-2h-1"/><path d="M4 14a2 2 0 0 0-2 2v4a2 2 0 0 0 2 2h16.5l1-.5.5.5-8-8H4z"/><path d="M6 18h.01"/><path d="m2 2 20 20"/>',
+      className,
+    ),
+  searchX: (className = 'w-5 h-5') =>
+    svgIcon(
+      '<path d="m13.5 8.5-5 5"/><path d="m8.5 8.5 5 5"/><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+      className,
+    ),
+  checkCircle: (className = 'w-4 h-4') =>
+    svgIcon(
+      '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+      className,
+      2,
+    ),
+  clipboard: (className = 'w-4 h-4') =>
+    svgIcon(
+      '<rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>',
+      className,
+      2,
+    ),
 };

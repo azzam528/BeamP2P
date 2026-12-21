@@ -1,3 +1,4 @@
+import { ROOM_CODE_PATTERN } from '../../config/protocol.ts';
 import type { SessionState } from '../../session/types.ts';
 import {
   computeDisplayPercent,
@@ -24,16 +25,74 @@ function formatCodeDisplay(code: string): string {
   return code.length === 6 ? `${code.slice(0, 3)} ${code.slice(3)}` : code;
 }
 
+function spokenDigits(code: string): string {
+  return code.split('').join(' ');
+}
+
+function ttlStateFor(seconds: number | null): 'normal' | 'warning' | 'urgent' | 'expired' {
+  if (seconds === null) return 'normal';
+  if (seconds <= 0) return 'expired';
+  if (seconds <= 15) return 'urgent';
+  if (seconds <= 60) return 'warning';
+  return 'normal';
+}
+
 function createCancelButton(onCancel: () => void, label = 'Batalkan'): HTMLElement {
-  return el(
+  let cancelled = false;
+  const labelNode = el('span', { text: label });
+  const btn = el(
     'button',
     {
       className:
-        'w-full rounded-xl border border-line bg-surface px-4 py-2.5 text-sm font-medium text-ink-muted transition-colors hover:border-line-strong hover:bg-surface-subtle hover:text-ink',
+        'flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-line bg-surface px-4 py-2.5 text-sm font-medium text-ink-muted transition-colors hover:border-line-strong hover:bg-surface-subtle hover:text-ink disabled:cursor-not-allowed disabled:opacity-60',
       attrs: { type: 'button' },
-      on: { click: onCancel },
+      on: {
+        click: () => {
+          if (cancelled) return;
+          cancelled = true;
+          btn.disabled = true;
+          btn.setAttribute('aria-busy', 'true');
+          labelNode.textContent = 'Membatalkan...';
+          onCancel();
+        },
+      },
     },
-    el('span', { text: label }),
+    labelNode,
+  );
+  return btn;
+}
+
+function renderRoomCodePill(roomCode: string): HTMLElement {
+  return el(
+    'span',
+    {
+      className:
+        'inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface-subtle px-2.5 py-1 font-mono text-xs font-semibold text-ink tabular-nums',
+      attrs: { 'aria-label': `Kode ruang ${spokenDigits(roomCode)}` },
+    },
+    el('span', { className: 'font-sans font-normal text-ink-subtle', text: 'Ruang' }),
+    el('span', { text: formatCodeDisplay(roomCode) }),
+  );
+}
+
+function renderSelectedFilePill(state: SessionState): HTMLElement | null {
+  if (!state.selectedFile) return null;
+  return el(
+    'div',
+    {
+      className:
+        'flex items-center gap-2 rounded-xl border border-line bg-surface-subtle/60 px-3 py-2 text-xs text-ink-muted',
+    },
+    icons.file('h-3.5 w-3.5 shrink-0 text-ink-subtle'),
+    el('span', {
+      className: 'min-w-0 flex-1 truncate font-medium text-ink',
+      text: state.selectedFile.name,
+      attrs: { title: state.selectedFile.name },
+    }),
+    el('span', {
+      className: 'shrink-0 tabular-nums',
+      text: formatBinarySize(state.selectedFile.size),
+    }),
   );
 }
 
@@ -41,10 +100,54 @@ function createWaitingView(
   state: SessionState,
   callbacks: ActiveViewCallbacks,
 ): HTMLElement {
+  /* ---------------- Receiver: bergabung ke ruang (loading) ---------------- */
   if (state.role === 'receiver' || state.isJoining) {
+    const hasValidCode =
+      state.roomCode !== null && ROOM_CODE_PATTERN.test(state.roomCode);
+
     return el(
       'div',
-      { className: 'animate-view-enter space-y-6 py-4 text-center' },
+      {
+        className: 'animate-view-enter space-y-6 py-4 text-center',
+        attrs: { role: 'status', 'aria-busy': 'true' },
+      },
+      el(
+        'div',
+        {
+          className:
+            'mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-accent-soft text-accent',
+        },
+        el('div', { className: 'animate-spin-slow' }, icons.loader('w-6 h-6')),
+      ),
+      el(
+        'div',
+        { className: 'space-y-2' },
+        el('h1', {
+          className: 'text-xl font-semibold tracking-tight text-ink',
+          text: 'Bergabung ke ruang...',
+        }),
+        el('p', {
+          className: 'mx-auto max-w-[36ch] text-sm leading-relaxed text-ink-muted',
+          text: hasValidCode
+            ? 'Menghubungkan ke server signaling dan menunggu konfirmasi ketersediaan ruang.'
+            : 'Menunggu konfirmasi server untuk ruang yang dipilih.',
+        }),
+        hasValidCode && state.roomCode
+          ? el('div', { className: 'pt-1' }, renderRoomCodePill(state.roomCode))
+          : null,
+      ),
+      createCancelButton(callbacks.onCancel, 'Batalkan bergabung'),
+    );
+  }
+
+  /* -------------- Sender: sedang membuat ruang (belum ada kode) ----------- */
+  if (!state.roomCode) {
+    return el(
+      'div',
+      {
+        className: 'animate-view-enter space-y-6 py-4 text-center',
+        attrs: { role: 'status', 'aria-busy': 'true' },
+      },
       el(
         'div',
         {
@@ -58,66 +161,133 @@ function createWaitingView(
         { className: 'space-y-1.5' },
         el('h1', {
           className: 'text-xl font-semibold tracking-tight text-ink',
-          text: 'Bergabung ke ruang...',
+          text: 'Membuat ruang...',
         }),
         el('p', {
-          className: 'text-sm text-ink-muted',
-          text: `Menunggu konfirmasi untuk kode ${formatCodeDisplay(state.roomCode ?? '000000')}.`,
+          className: 'mx-auto max-w-[36ch] text-sm leading-relaxed text-ink-muted',
+          text: 'Menghubungi server signaling untuk membuat kode ruang enam digit yang unik.',
         }),
       ),
-      createCancelButton(callbacks.onCancel),
+      renderSelectedFilePill(state),
+      createCancelButton(callbacks.onCancel, 'Batalkan pembuatan ruang'),
     );
   }
 
-  const roomCode = state.roomCode ?? '000000';
+  /* --------- Guard: kode room tidak valid (hindari kode/QR palsu) --------- */
+  if (!ROOM_CODE_PATTERN.test(state.roomCode)) {
+    return el(
+      'div',
+      {
+        className: 'animate-view-enter space-y-5 py-4 text-center',
+        attrs: { role: 'alert' },
+      },
+      el(
+        'div',
+        {
+          className:
+            'mx-auto flex h-13 w-13 items-center justify-center rounded-2xl bg-danger-soft text-danger',
+        },
+        icons.alert('w-6 h-6'),
+      ),
+      el(
+        'div',
+        { className: 'space-y-1.5' },
+        el('h1', {
+          className: 'text-xl font-semibold tracking-tight text-ink',
+          text: 'Kode ruang tidak tersedia',
+        }),
+        el('p', {
+          className: 'text-sm leading-relaxed text-ink-muted',
+          text: 'Server mengembalikan kode ruang yang tidak valid. Batalkan lalu buat ruang baru.',
+        }),
+      ),
+      createCancelButton(callbacks.onCancel, 'Kembali & buat ruang baru'),
+    );
+  }
+
+  /* -------------- Sender: menunggu perangkat penerima bergabung ----------- */
+  const roomCode = state.roomCode;
   const codeTextNode = el('p', {
     className:
-      'font-mono text-[32px] leading-none font-bold tracking-[0.2em] text-ink tabular-nums sm:text-[36px]',
+      'font-mono text-[28px] leading-none font-bold tracking-[0.18em] text-ink tabular-nums sm:text-[36px] sm:tracking-[0.2em]',
     text: formatCodeDisplay(roomCode),
-    attrs: { 'aria-label': `Kode ruang ${roomCode.split('').join(' ')}` },
+    attrs: { 'aria-label': `Kode ruang ${spokenDigits(roomCode)}` },
   });
 
   const copyLabel = el('span', { text: 'Salin kode' });
+  const copyStatus = el('span', {
+    className: 'sr-only',
+    attrs: { 'aria-live': 'polite' },
+  });
+  let copyTimer: number | null = null;
   const copyBtn = el(
     'button',
     {
       className:
-        'inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink-muted transition-colors hover:border-line-strong hover:text-ink',
+        'inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink-muted transition-colors hover:border-line-strong hover:text-ink',
       attrs: { type: 'button' },
       on: {
         click: async () => {
           const result = await copyWithFallback(roomCode, codeTextNode);
+          const message =
+            result === 'copied'
+              ? 'Kode ruang berhasil disalin'
+              : 'Kode ruang diseleksi untuk disalin manual';
           copyLabel.textContent =
             result === 'copied' ? 'Kode disalin' : 'Teks diseleksi';
-          window.setTimeout(() => {
+          copyStatus.textContent = message;
+          if (copyTimer !== null) window.clearTimeout(copyTimer);
+          copyTimer = window.setTimeout(() => {
             copyLabel.textContent = 'Salin kode';
+            copyStatus.textContent = '';
+            copyTimer = null;
           }, 1_800);
         },
       },
     },
     icons.copy('w-3.5 h-3.5'),
     copyLabel,
+    copyStatus,
   );
 
-  const ttlDisplay =
-    state.roomTtlSec !== null ? formatCountdown(state.roomTtlSec) : '05:00';
+  const ttlSeconds = state.roomTtlSec;
+  const ttlState = ttlStateFor(ttlSeconds);
+  const ttlDisplay = ttlSeconds !== null ? formatCountdown(ttlSeconds) : '—';
+  const ttlWarningNote =
+    ttlSeconds !== null && ttlSeconds <= 60
+      ? el('p', {
+          className: [
+            'text-center text-xs font-medium',
+            ttlSeconds <= 15 ? 'text-danger' : 'text-warning',
+          ].join(' '),
+          text:
+            ttlSeconds === 0
+              ? 'Waktu tunggu ruang telah habis.'
+              : 'Segera bagikan kode sebelum ruang kedaluwarsa.',
+          attrs: { role: 'status' },
+        })
+      : null;
 
-  const filePill = state.selectedFile
+  let mockJoinClicked = false;
+  const mockJoinBtn = state.isMockMode
     ? el(
-        'div',
+        'button',
         {
           className:
-            'flex items-center gap-2 rounded-xl border border-line bg-surface-subtle/60 px-3 py-2 text-xs text-ink-muted',
+            'flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-accent-soft px-4 py-2.5 text-sm font-medium text-accent transition-colors hover:bg-accent/15 disabled:cursor-not-allowed disabled:opacity-60',
+          attrs: { type: 'button' },
+          on: {
+            click: (event) => {
+              if (mockJoinClicked) return;
+              mockJoinClicked = true;
+              const target = event.currentTarget as HTMLButtonElement;
+              target.disabled = true;
+              callbacks.onMockPeerJoined();
+            },
+          },
         },
-        icons.file('h-3.5 w-3.5 shrink-0 text-ink-subtle'),
-        el('span', {
-          className: 'min-w-0 flex-1 truncate font-medium text-ink',
-          text: state.selectedFile.name,
-        }),
-        el('span', {
-          className: 'shrink-0 tabular-nums',
-          text: formatBinarySize(state.selectedFile.size),
-        }),
+        el('span', { text: 'Simulasikan perangkat bergabung' }),
+        icons.arrowRight('w-4 h-4'),
       )
     : null;
 
@@ -126,14 +296,27 @@ function createWaitingView(
     { className: 'animate-view-enter space-y-5' },
     el(
       'div',
-      { className: 'space-y-1 text-center' },
+      { className: 'flex flex-col items-center space-y-2 text-center' },
+      el(
+        'span',
+        {
+          className:
+            'inline-flex items-center gap-2 rounded-full border border-accent/20 bg-accent-soft px-3 py-1 text-[11.5px] font-medium text-accent',
+          attrs: { role: 'status' },
+        },
+        el('span', {
+          className: 'animate-status-dot h-2 w-2 rounded-full bg-accent',
+          attrs: { 'aria-hidden': 'true' },
+        }),
+        el('span', { text: 'Menunggu perangkat penerima' }),
+      ),
       el('h1', {
         className: 'text-[22px] font-semibold tracking-tight text-ink',
-        text: 'Menunggu perangkat penerima',
+        text: 'Bagikan kode ruang',
       }),
       el('p', {
         className: 'text-sm text-ink-muted',
-        text: 'Pindai QR atau masukkan kode di halaman Terima.',
+        text: 'Pindai QR atau masukkan enam digit di tab Terima.',
       }),
     ),
     el(
@@ -146,53 +329,59 @@ function createWaitingView(
         codeTextNode,
         el(
           'div',
-          { className: 'flex items-center gap-2.5' },
+          { className: 'flex flex-wrap items-center justify-center gap-2' },
           copyBtn,
           el(
             'span',
             {
               className:
-                'inline-flex items-center gap-1 rounded-lg bg-surface-subtle px-2.5 py-1.5 text-xs font-medium text-ink-muted tabular-nums',
-              attrs: { 'data-ttl-badge': 'true' },
+                'inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-transparent bg-surface-subtle px-2.5 py-1.5 text-xs font-medium text-ink-muted tabular-nums transition-colors',
+              attrs: {
+                'data-ttl-badge': 'true',
+                'data-ttl-state': ttlState,
+                'aria-label': 'Sisa waktu kedaluwarsa ruang',
+              },
             },
-            icons.clock('w-3.5 h-3.5 text-ink-subtle'),
+            icons.clock('w-3.5 h-3.5 shrink-0'),
+            el('span', { className: 'sr-only', text: 'Berlaku selama ' }),
             el('span', {
               text: ttlDisplay,
               attrs: { 'data-ttl-value': 'true' },
             }),
           ),
         ),
+        ttlWarningNote,
       ),
     ),
-    filePill,
+    renderSelectedFilePill(state),
     el(
       'div',
       { className: 'space-y-2.5 pt-1' },
-      el(
-        'button',
-        {
-          className:
-            'flex w-full items-center justify-center gap-2 rounded-xl bg-accent-soft px-4 py-2.5 text-sm font-medium text-accent transition-colors hover:bg-accent/15',
-          attrs: { type: 'button' },
-          on: { click: callbacks.onMockPeerJoined },
-        },
-        el('span', { text: 'Simulasikan perangkat bergabung' }),
-        icons.arrowRight('w-4 h-4'),
-      ),
+      mockJoinBtn,
       createCancelButton(callbacks.onCancel, 'Batalkan ruang'),
     ),
   );
 }
 
-function createConnectingView(callbacks: ActiveViewCallbacks): HTMLElement {
+function createConnectingView(
+  state: SessionState,
+  callbacks: ActiveViewCallbacks,
+): HTMLElement {
+  const hasValidCode =
+    state.roomCode !== null && ROOM_CODE_PATTERN.test(state.roomCode);
+
   return el(
     'div',
-    { className: 'animate-view-enter space-y-6 py-4 text-center' },
+    {
+      className: 'animate-view-enter space-y-6 py-4 text-center',
+      attrs: { role: 'status', 'aria-busy': 'true' },
+    },
     el(
       'div',
       { className: 'relative mx-auto flex h-16 w-16 items-center justify-center' },
       el('div', {
         className: 'animate-pulse-ring absolute inset-0 rounded-full bg-accent/15',
+        attrs: { 'aria-hidden': 'true' },
       }),
       el(
         'div',
@@ -205,17 +394,29 @@ function createConnectingView(callbacks: ActiveViewCallbacks): HTMLElement {
     ),
     el(
       'div',
-      { className: 'space-y-1.5' },
+      { className: 'flex flex-col items-center space-y-2' },
+      el(
+        'span',
+        {
+          className:
+            'inline-flex items-center gap-1.5 rounded-full border border-success/25 bg-success-soft px-3 py-1 text-[11.5px] font-medium text-success',
+        },
+        icons.checkCircle('h-3.5 w-3.5'),
+        el('span', { text: 'Perangkat terpasang' }),
+      ),
       el('h1', {
         className: 'text-xl font-semibold tracking-tight text-ink',
         text: 'Membuka koneksi langsung',
       }),
       el('p', {
-        className: 'text-sm leading-relaxed text-ink-muted',
+        className: 'max-w-[38ch] text-sm leading-relaxed text-ink-muted',
         text: 'Kedua perangkat telah terhubung ke ruang. Menyiapkan jalur WebRTC DataChannel yang terenkripsi.',
       }),
+      hasValidCode && state.roomCode
+        ? el('div', { className: 'pt-1' }, renderRoomCodePill(state.roomCode))
+        : null,
     ),
-    createCancelButton(callbacks.onCancel),
+    createCancelButton(callbacks.onCancel, 'Batalkan koneksi'),
   );
 }
 
@@ -224,46 +425,64 @@ function createHandshakingView(
   callbacks: ActiveViewCallbacks,
 ): HTMLElement {
   const verifyCode = state.verificationCode ?? '0000 · 0000';
+  let decisionLocked = false;
 
-  const actions =
-    state.role === 'sender'
-      ? el(
-          'div',
-          { className: 'grid grid-cols-1 gap-2.5 sm:grid-cols-2' },
-          el(
-            'button',
-            {
-              className:
-                'rounded-xl border border-line bg-surface px-4 py-2.5 text-sm font-medium text-ink-muted transition-colors hover:border-danger/30 hover:bg-danger-soft hover:text-danger',
-              attrs: { type: 'button' },
-              on: { click: callbacks.onRejectVerification },
-            },
-            el('span', { text: 'Tidak cocok' }),
-          ),
-          el(
-            'button',
-            {
-              className:
-                'rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-white shadow-button transition-colors hover:bg-accent-hover',
-              attrs: { type: 'button' },
-              on: { click: callbacks.onApproveVerification },
-            },
-            el('span', { text: 'Kode cocok, lanjut' }),
-          ),
-        )
-      : el(
-          'div',
-          { className: 'space-y-3' },
-          el(
-            'p',
-            {
-              className:
-                'rounded-xl bg-surface-subtle px-3.5 py-2.5 text-center text-xs text-ink-muted',
-              text: 'Bacakan kode di atas kepada pengirim atau cocokkan kedua layar. Menunggu pengirim melanjutkan.',
-            },
-          ),
-          createCancelButton(callbacks.onCancel),
-        );
+  const lockActions = (btnA: HTMLButtonElement, btnB: HTMLButtonElement): void => {
+    decisionLocked = true;
+    btnA.disabled = true;
+    btnB.disabled = true;
+  };
+
+  let actions: HTMLElement;
+  if (state.role === 'sender') {
+    const rejectBtn = el(
+      'button',
+      {
+        className:
+          'min-h-[44px] rounded-xl border border-line bg-surface px-4 py-2.5 text-sm font-medium text-ink-muted transition-colors hover:border-danger/30 hover:bg-danger-soft hover:text-danger disabled:cursor-not-allowed disabled:opacity-50',
+        attrs: { type: 'button' },
+      },
+      el('span', { text: 'Tidak cocok' }),
+    );
+    const approveBtn = el(
+      'button',
+      {
+        className:
+          'min-h-[44px] rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-white shadow-button transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50',
+        attrs: { type: 'button' },
+      },
+      el('span', { text: 'Kode cocok, lanjut' }),
+    );
+
+    rejectBtn.addEventListener('click', () => {
+      if (decisionLocked) return;
+      lockActions(rejectBtn, approveBtn);
+      callbacks.onRejectVerification();
+    });
+    approveBtn.addEventListener('click', () => {
+      if (decisionLocked) return;
+      lockActions(rejectBtn, approveBtn);
+      callbacks.onApproveVerification();
+    });
+
+    actions = el(
+      'div',
+      { className: 'grid grid-cols-1 gap-2.5 sm:grid-cols-2' },
+      rejectBtn,
+      approveBtn,
+    );
+  } else {
+    actions = el(
+      'div',
+      { className: 'space-y-3' },
+      el('p', {
+        className:
+          'rounded-xl bg-surface-subtle px-3.5 py-2.5 text-center text-xs leading-relaxed text-ink-muted',
+        text: 'Bacakan kode di atas kepada pengirim atau cocokkan kedua layar. Menunggu pengirim melanjutkan.',
+      }),
+      createCancelButton(callbacks.onCancel),
+    );
+  }
 
   return el(
     'div',
@@ -300,7 +519,7 @@ function createHandshakingView(
       }),
       el('p', {
         className:
-          'mt-2 font-mono text-[28px] font-bold tracking-[0.14em] text-ink tabular-nums sm:text-[32px]',
+          'mt-2 font-mono text-[24px] font-bold tracking-[0.12em] text-ink tabular-nums sm:text-[32px] sm:tracking-[0.14em]',
         text: verifyCode,
       }),
       state.effectiveMaxBytes !== null
@@ -340,7 +559,7 @@ function createWaitingApprovalView(
           text: 'Menunggu persetujuan',
         }),
         el('p', {
-          className: 'text-sm text-ink-muted',
+          className: 'text-sm leading-relaxed text-ink-muted',
           text: 'Pengiriman belum dimulai. Tidak ada byte isi file yang dikirim sebelum penerima menyetujui.',
         }),
       ),
@@ -355,6 +574,7 @@ function createWaitingApprovalView(
             el('span', {
               className: 'min-w-0 flex-1 truncate text-sm font-medium text-ink',
               text: file.name,
+              attrs: { title: file.name },
             }),
             el('span', {
               className: 'shrink-0 text-xs text-ink-muted tabular-nums',
@@ -365,6 +585,47 @@ function createWaitingApprovalView(
       createCancelButton(callbacks.onCancel),
     );
   }
+
+  let localLocked = state.approvalDecisionLocked;
+  const declineBtn = el(
+    'button',
+    {
+      className:
+        'min-h-[46px] rounded-xl border border-line bg-surface px-4 py-3 text-sm font-medium text-ink transition-colors hover:border-danger/30 hover:bg-danger-soft hover:text-danger disabled:cursor-not-allowed disabled:opacity-50',
+      attrs: {
+        type: 'button',
+        disabled: localLocked ? true : undefined,
+      },
+    },
+    el('span', { text: 'Tolak' }),
+  );
+  const acceptBtn = el(
+    'button',
+    {
+      className:
+        'min-h-[46px] rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-white shadow-button transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50',
+      attrs: {
+        type: 'button',
+        disabled: localLocked ? true : undefined,
+      },
+    },
+    el('span', { text: 'Terima' }),
+  );
+
+  declineBtn.addEventListener('click', () => {
+    if (localLocked) return;
+    localLocked = true;
+    declineBtn.disabled = true;
+    acceptBtn.disabled = true;
+    callbacks.onDeclineFile();
+  });
+  acceptBtn.addEventListener('click', () => {
+    if (localLocked) return;
+    localLocked = true;
+    declineBtn.disabled = true;
+    acceptBtn.disabled = true;
+    callbacks.onAcceptFile();
+  });
 
   return el(
     'div',
@@ -419,6 +680,7 @@ function createWaitingApprovalView(
       {
         className:
           'flex items-start gap-2.5 rounded-xl border border-warning/20 bg-warning-soft px-3.5 py-2.5 text-xs leading-relaxed text-warning',
+        attrs: { role: 'note' },
       },
       icons.alert('mt-0.5 h-4 w-4 shrink-0'),
       el('span', {
@@ -427,33 +689,9 @@ function createWaitingApprovalView(
     ),
     el(
       'div',
-      { className: 'grid grid-cols-2 gap-2.5 pt-1' },
-      el(
-        'button',
-        {
-          className:
-            'rounded-xl border border-line bg-surface px-4 py-3 text-sm font-medium text-ink transition-colors hover:border-danger/30 hover:bg-danger-soft hover:text-danger disabled:cursor-not-allowed disabled:opacity-50',
-          attrs: {
-            type: 'button',
-            disabled: state.approvalDecisionLocked ? true : undefined,
-          },
-          on: { click: callbacks.onDeclineFile },
-        },
-        el('span', { text: 'Tolak' }),
-      ),
-      el(
-        'button',
-        {
-          className:
-            'rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-white shadow-button transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50',
-          attrs: {
-            type: 'button',
-            disabled: state.approvalDecisionLocked ? true : undefined,
-          },
-          on: { click: callbacks.onAcceptFile },
-        },
-        el('span', { text: 'Terima' }),
-      ),
+      { className: 'grid grid-cols-1 gap-2.5 pt-1 sm:grid-cols-2' },
+      declineBtn,
+      acceptBtn,
     ),
   );
 }
@@ -602,7 +840,7 @@ export function createActiveView(
     case 'waiting':
       return createWaitingView(state, callbacks);
     case 'connecting':
-      return createConnectingView(callbacks);
+      return createConnectingView(state, callbacks);
     case 'handshaking':
       return createHandshakingView(state, callbacks);
     case 'waiting_approval':

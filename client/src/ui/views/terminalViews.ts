@@ -8,6 +8,170 @@ export interface TerminalViewCallbacks {
   readonly onMockSaveFile: () => void;
 }
 
+interface OutcomePresentation {
+  readonly tone: 'danger' | 'warning' | 'neutral';
+  readonly icon: () => SVGElement;
+  readonly title: string;
+  readonly fallbackMessage: string;
+  readonly actionLabel: string;
+  readonly showRetryIcon: boolean;
+}
+
+function getOutcomePresentation(state: SessionState): OutcomePresentation {
+  const isSender = state.role === 'sender';
+  const rawCode: string | null = state.outcomeCode;
+
+  switch (rawCode) {
+    case 'ROOM_EXPIRED':
+      return {
+        tone: 'warning',
+        icon: () => icons.clock('w-6 h-6'),
+        title: 'Ruang kedaluwarsa',
+        fallbackMessage:
+          'Waktu tunggu habis sebelum perangkat kedua bergabung. Buat ruang baru untuk mendapatkan kode baru.',
+        actionLabel: isSender ? 'Buat ruang baru' : 'Masukkan kode baru',
+        showRetryIcon: true,
+      };
+    case 'ROOM_UNAVAILABLE':
+      return {
+        tone: 'warning',
+        icon: () => icons.searchX('w-6 h-6'),
+        title: 'Ruang tidak tersedia',
+        fallbackMessage:
+          'Kode salah, tidak ditemukan, atau ruang sudah ditutup. Periksa kembali enam digit termasuk nol di depan.',
+        actionLabel: isSender ? 'Buat ruang baru' : 'Coba kode lain',
+        showRetryIcon: true,
+      };
+    case 'ROOM_FULL':
+      return {
+        tone: 'warning',
+        icon: () => icons.users('w-6 h-6'),
+        title: 'Ruang sudah penuh',
+        fallbackMessage:
+          'Ruang ini sudah digunakan oleh dua perangkat lain. Minta pengirim membuat ruang baru.',
+        actionLabel: isSender ? 'Buat ruang baru' : 'Masukkan kode lain',
+        showRetryIcon: false,
+      };
+    case 'SERVER_BUSY':
+      return {
+        tone: 'warning',
+        icon: () => icons.serverOff('w-6 h-6'),
+        title: 'Server sedang sibuk',
+        fallbackMessage:
+          'Layanan signaling sedang penuh atau sementara tidak dapat memproses permintaan. Tunggu sebentar lalu coba lagi.',
+        actionLabel: 'Coba lagi',
+        showRetryIcon: true,
+      };
+    case 'RATE_LIMITED':
+      return {
+        tone: 'warning',
+        icon: () => icons.clock('w-6 h-6'),
+        title: 'Terlalu banyak percobaan',
+        fallbackMessage:
+          'Permintaan dibatasi sementara demi keamanan layanan. Tunggu beberapa saat sebelum mencoba lagi.',
+        actionLabel: 'Coba lagi',
+        showRetryIcon: true,
+      };
+    case 'SERVER_UNAVAILABLE':
+      return {
+        tone: 'danger',
+        icon: () => icons.serverOff('w-6 h-6'),
+        title: 'Server tidak tersedia',
+        fallbackMessage:
+          'Tidak dapat terhubung ke layanan signaling. Periksa koneksi internet Anda lalu coba lagi.',
+        actionLabel: 'Coba lagi',
+        showRetryIcon: true,
+      };
+    case 'PEER_DISCONNECTED':
+      return {
+        tone: 'danger',
+        icon: () => icons.wifiOff('w-6 h-6'),
+        title: 'Perangkat lain terputus',
+        fallbackMessage:
+          'Koneksi dengan perangkat pasangan terputus sebelum proses selesai. Data parsial telah dibuang.',
+        actionLabel: isSender ? 'Buat ruang baru' : 'Masukkan kode baru',
+        showRetryIcon: true,
+      };
+    case 'CONNECTION_FAILED':
+      return {
+        tone: 'danger',
+        icon: () => icons.wifiOff('w-6 h-6'),
+        title: 'Koneksi langsung gagal',
+        fallbackMessage:
+          'Tidak dapat membuka jalur langsung antar perangkat. Coba jaringan Wi-Fi yang sama atau jaringan lain.',
+        actionLabel: 'Coba lagi',
+        showRetryIcon: true,
+      };
+    case 'TIMEOUT':
+      return {
+        tone: 'warning',
+        icon: () => icons.clock('w-6 h-6'),
+        title: 'Waktu tunggu habis',
+        fallbackMessage:
+          'Langkah tidak selesai dalam batas waktu yang ditentukan. Silakan mulai sesi baru.',
+        actionLabel: 'Coba lagi',
+        showRetryIcon: true,
+      };
+    case 'USER_CANCELLED':
+      return {
+        tone: 'neutral',
+        icon: () => icons.close('w-6 h-6'),
+        title: 'Sesi dibatalkan',
+        fallbackMessage: 'Proses dihentikan atas permintaan Anda. Data parsial telah dibersihkan.',
+        actionLabel: isSender ? 'Buat ruang baru' : 'Masukkan kode baru',
+        showRetryIcon: false,
+      };
+    case 'USER_DECLINED':
+      return {
+        tone: 'warning',
+        icon: () => icons.close('w-6 h-6'),
+        title: 'Transfer ditolak',
+        fallbackMessage:
+          'Penerima menolak penawaran file. Tidak ada byte isi file yang dikirim.',
+        actionLabel: isSender ? 'Buat ruang baru' : 'Masukkan kode baru',
+        showRetryIcon: false,
+      };
+    case 'VERIFICATION_MISMATCH':
+      return {
+        tone: 'danger',
+        icon: () => icons.shield('w-6 h-6'),
+        title: 'Verifikasi tidak cocok',
+        fallbackMessage:
+          'Kode keamanan kedua perangkat tidak cocok. Sesi dihentikan demi keamanan; buat ruang baru.',
+        actionLabel: isSender ? 'Buat ruang baru' : 'Masukkan kode baru',
+        showRetryIcon: true,
+      };
+    case 'TOO_LARGE':
+      return {
+        tone: 'warning',
+        icon: () => icons.alert('w-6 h-6'),
+        title: 'Ukuran file melebihi batas',
+        fallbackMessage:
+          'Ukuran file melampaui batas memori yang diizinkan perangkat tujuan.',
+        actionLabel: isSender ? 'Pilih file lain' : 'Masukkan kode baru',
+        showRetryIcon: false,
+      };
+    default:
+      return state.phase === 'error'
+        ? {
+            tone: 'danger',
+            icon: () => icons.wifiOff('w-6 h-6'),
+            title: 'Transfer tidak berhasil',
+            fallbackMessage: 'Sesi telah dihentikan. Data parsial dibuang dari browser.',
+            actionLabel: isSender ? 'Buat ruang baru' : 'Masukkan kode baru',
+            showRetryIcon: true,
+          }
+        : {
+            tone: 'neutral',
+            icon: () => icons.close('w-6 h-6'),
+            title: 'Sesi dibatalkan',
+            fallbackMessage: 'Sesi telah dihentikan. Data parsial dibuang dari browser.',
+            actionLabel: isSender ? 'Buat ruang baru' : 'Masukkan kode baru',
+            showRetryIcon: false,
+          };
+  }
+}
+
 export function createCompletedView(
   state: SessionState,
   callbacks: TerminalViewCallbacks,
@@ -17,7 +181,7 @@ export function createCompletedView(
   if (state.role === 'receiver') {
     const saveFeedback = el('p', {
       className: 'hidden text-center text-xs text-success',
-      attrs: { role: 'status' },
+      attrs: { role: 'status', 'aria-live': 'polite' },
     });
 
     return el(
@@ -57,6 +221,7 @@ export function createCompletedView(
               el('p', {
                 className: 'truncate text-sm font-medium text-ink',
                 text: file.name,
+                attrs: { title: file.name },
               }),
               el('p', {
                 className: 'mt-0.5 text-xs text-ink-muted tabular-nums',
@@ -72,7 +237,7 @@ export function createCompletedView(
           'button',
           {
             className:
-              'flex w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-white shadow-button transition-colors hover:bg-accent-hover',
+              'flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-white shadow-button transition-colors hover:bg-accent-hover',
             attrs: { type: 'button' },
             on: {
               click: () => {
@@ -91,7 +256,7 @@ export function createCompletedView(
           'button',
           {
             className:
-              'w-full rounded-xl border border-line bg-surface px-4 py-2.5 text-sm font-medium text-ink-muted transition-colors hover:border-line-strong hover:bg-surface-subtle hover:text-ink',
+              'min-h-[44px] w-full rounded-xl border border-line bg-surface px-4 py-2.5 text-sm font-medium text-ink-muted transition-colors hover:border-line-strong hover:bg-surface-subtle hover:text-ink',
             attrs: { type: 'button' },
             on: { click: callbacks.onReset },
           },
@@ -138,6 +303,7 @@ export function createCompletedView(
           el('span', {
             className: 'min-w-0 flex-1 truncate font-medium text-ink',
             text: file.name,
+            attrs: { title: file.name },
           }),
           el('span', {
             className: 'shrink-0 tabular-nums',
@@ -149,7 +315,7 @@ export function createCompletedView(
       'button',
       {
         className:
-          'w-full rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-white shadow-button transition-colors hover:bg-accent-hover',
+          'min-h-[46px] w-full rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-white shadow-button transition-colors hover:bg-accent-hover',
         attrs: { type: 'button' },
         on: { click: callbacks.onReset },
       },
@@ -163,54 +329,100 @@ export function createTerminalErrorView(
   callbacks: TerminalViewCallbacks,
 ): HTMLElement {
   const isError = state.phase === 'error';
-  const title = isError ? 'Transfer tidak berhasil' : 'Sesi dibatalkan';
-  const actionLabel =
-    state.role === 'sender' ? 'Buat ruang baru' : 'Masukkan kode baru';
+  const presentation = getOutcomePresentation(state);
+
+  const iconContainerClass =
+    presentation.tone === 'danger'
+      ? 'bg-danger-soft text-danger'
+      : presentation.tone === 'warning'
+        ? 'bg-warning-soft text-warning'
+        : 'bg-surface-subtle text-ink-muted';
+
+  let resetClicked = false;
+  const actionBtn = el(
+    'button',
+    {
+      className:
+        'flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-ink px-4 py-3 text-sm font-semibold text-white shadow-button transition-colors hover:bg-ink/90 disabled:cursor-not-allowed disabled:opacity-60',
+      attrs: {
+        type: 'button',
+        'data-retry-action': presentation.showRetryIcon ? 'true' : undefined,
+      },
+      on: {
+        click: () => {
+          if (resetClicked) return;
+          resetClicked = true;
+          actionBtn.disabled = true;
+          actionBtn.setAttribute('aria-busy', 'true');
+          callbacks.onReset();
+        },
+      },
+    },
+    presentation.showRetryIcon ? icons.refresh('w-4 h-4') : null,
+    el('span', { text: presentation.actionLabel }),
+  );
+
+  const retainedFileHint =
+    state.role === 'sender' && state.selectedFile
+      ? el(
+          'div',
+          {
+            className:
+              'flex items-center gap-2.5 rounded-xl border border-line bg-surface-subtle/60 px-3.5 py-2.5 text-left text-xs text-ink-muted',
+          },
+          icons.file('h-4 w-4 shrink-0 text-ink-subtle'),
+          el(
+            'div',
+            { className: 'min-w-0 flex-1' },
+            el('p', {
+              className: 'truncate font-medium text-ink',
+              text: state.selectedFile.name,
+              attrs: { title: state.selectedFile.name },
+            }),
+            el('p', {
+              className: 'mt-0.5 text-[11px] text-ink-subtle',
+              text: 'File tetap tersimpan untuk percobaan berikutnya.',
+            }),
+          ),
+          el('span', {
+            className: 'shrink-0 tabular-nums',
+            text: formatBinarySize(state.selectedFile.size),
+          }),
+        )
+      : null;
 
   return el(
     'div',
-    { className: 'animate-view-enter space-y-5 text-center' },
+    {
+      className: 'animate-view-enter space-y-5 text-center',
+      attrs: { role: isError ? 'alert' : 'status' },
+    },
     el(
       'div',
       {
-        className: [
-          'mx-auto flex h-13 w-13 items-center justify-center rounded-2xl',
-          isError
-            ? 'bg-danger-soft text-danger'
-            : 'bg-surface-subtle text-ink-muted',
-        ].join(' '),
+        className: `mx-auto flex h-13 w-13 items-center justify-center rounded-2xl ${iconContainerClass}`,
       },
-      isError ? icons.wifiOff('w-6 h-6') : icons.close('w-6 h-6'),
+      presentation.icon(),
     ),
     el(
       'div',
       { className: 'space-y-1.5' },
       el('h1', {
         className: 'text-[22px] font-semibold tracking-tight text-ink',
-        text: title,
+        text: presentation.title,
       }),
       el('p', {
-        className: 'text-sm leading-relaxed text-ink-muted',
-        text:
-          state.outcomeMessage ??
-          'Sesi telah dihentikan. Data parsial dibuang dari browser.',
+        className: 'mx-auto max-w-[40ch] text-sm leading-relaxed text-ink-muted',
+        text: state.outcomeMessage ?? presentation.fallbackMessage,
       }),
       state.outcomeCode
         ? el('p', {
             className: 'pt-1 font-mono text-[11px] text-ink-subtle',
-            text: `Kode: ${state.outcomeCode}`,
+            text: `Kode status: ${state.outcomeCode}`,
           })
         : null,
     ),
-    el(
-      'button',
-      {
-        className:
-          'w-full rounded-xl bg-ink px-4 py-3 text-sm font-semibold text-white shadow-button transition-colors hover:bg-ink/90',
-        attrs: { type: 'button' },
-        on: { click: callbacks.onReset },
-      },
-      el('span', { text: actionLabel }),
-    ),
+    retainedFileHint,
+    actionBtn,
   );
 }
