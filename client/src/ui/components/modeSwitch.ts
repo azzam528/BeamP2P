@@ -16,7 +16,7 @@ export function createModeSwitch(
       'button',
       {
         className: [
-          'flex flex-1 items-center justify-center gap-2 rounded-[10px] px-4 py-2 text-sm font-medium transition-all duration-150',
+          'flex min-h-[42px] flex-1 items-center justify-center gap-2 rounded-[10px] px-4 py-2 text-sm font-medium transition-all duration-150',
           isSelected
             ? 'bg-surface text-ink shadow-[0_1px_2px_rgba(15,23,42,0.08)]'
             : 'text-ink-muted hover:text-ink',
@@ -33,6 +33,12 @@ export function createModeSwitch(
             if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
               event.preventDefault();
               onChange(role === 'sender' ? 'receiver' : 'sender');
+            } else if (event.key === 'Home') {
+              event.preventDefault();
+              onChange('sender');
+            } else if (event.key === 'End') {
+              event.preventDefault();
+              onChange('receiver');
             }
           },
         },

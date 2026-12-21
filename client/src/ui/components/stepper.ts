@@ -42,6 +42,12 @@ export function createFlowStepper(phase: SessionPhase): HTMLElement {
           : 'bg-line';
       const labelClass = isDone || isCurrent ? 'text-ink-muted' : 'text-ink-subtle';
 
+      const statusLabel = isDone
+        ? 'selesai'
+        : isCurrent
+          ? 'tahap saat ini'
+          : 'belum dimulai';
+
       return el(
         'div',
         {
@@ -50,11 +56,19 @@ export function createFlowStepper(phase: SessionPhase): HTMLElement {
         },
         el('div', {
           className: `h-1 w-full rounded-full transition-colors duration-300 ${barClass}`,
+          attrs: { 'aria-hidden': 'true' },
         }),
-        el('span', {
-          className: `text-[11px] font-medium ${labelClass}`,
-          text: step.label,
-        }),
+        el(
+          'span',
+          {
+            className: `text-[11px] font-medium ${labelClass}`,
+          },
+          step.label,
+          el('span', {
+            className: 'sr-only',
+            text: ` (${statusLabel})`,
+          }),
+        ),
       );
     }),
   );

@@ -11,7 +11,7 @@ export function createPrivacyNote(): HTMLElement {
     'summary',
     {
       className:
-        'flex cursor-pointer list-none items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs text-ink-muted transition-colors hover:bg-surface-subtle hover:text-ink',
+        'flex min-h-[40px] cursor-pointer list-none items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs text-ink-muted transition-colors hover:bg-surface-subtle hover:text-ink',
     },
     el(
       'span',

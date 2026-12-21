@@ -47,14 +47,17 @@ export function createMockDrawer(
       ),
     );
 
+  const contentId = 'mock-preview-drawer-content';
+
   const toggleBtn = el(
     'button',
     {
       className:
-        'flex w-full items-center justify-between gap-2 px-4 py-2.5 text-left text-xs font-medium text-ink-muted transition-colors hover:text-ink',
+        'flex min-h-[42px] w-full items-center justify-between gap-2 px-4 py-2.5 text-left text-xs font-medium text-ink-muted transition-colors hover:text-ink',
       attrs: {
         type: 'button',
         'aria-expanded': String(isOpen),
+        'aria-controls': isOpen ? contentId : undefined,
       },
       on: { click: onToggleOpen },
     },
@@ -73,7 +76,10 @@ export function createMockDrawer(
   const content = isOpen
     ? el(
         'div',
-        { className: 'space-y-3.5 border-t border-dashed border-line px-4 pt-3 pb-4' },
+        {
+          className: 'space-y-3.5 border-t border-dashed border-line px-4 pt-3 pb-4',
+          attrs: { id: contentId },
+        },
         el('p', {
           className: 'text-[11.5px] leading-relaxed text-ink-subtle',
           text: 'Hanya untuk meninjau tampilan setiap tahap PRD tanpa koneksi backend atau WebRTC nyata. Modul ini terpisah dari logika produksi di client/src/mock/.',
