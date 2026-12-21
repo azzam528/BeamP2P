@@ -126,7 +126,9 @@ export type SessionAction =
   | { type: 'SET_LOCAL_NOTICE'; notice: SessionNotice | null }
   | { type: 'START_WAITING_SENDER'; roomCode: string; ttlSec: number }
   | { type: 'START_JOINING_RECEIVER'; roomCode: string }
-  | { type: 'TICK_ROOM_TTL' }
+  | { type: 'START_CREATING' }
+  | { type: 'ROOM_CREATED'; roomCode: string; ttlSec: number }
+  | { type: 'TICK_ROOM_TTL'; remainingSec?: number }
   | { type: 'ENTER_CONNECTING'; roomCode: string }
   | {
       type: 'ENTER_HANDSHAKING';
