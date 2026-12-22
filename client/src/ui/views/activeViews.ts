@@ -308,7 +308,7 @@ function createWaitingView(
           className: 'animate-status-dot h-2 w-2 rounded-full bg-accent',
           attrs: { 'aria-hidden': 'true' },
         }),
-        el('span', { text: 'Menunggu perangkat penerima' }),
+        el('span', { text: 'Menunggu penerima' }),
       ),
       el('h1', {
         className: 'text-[22px] font-semibold tracking-tight text-ink',
@@ -363,60 +363,132 @@ function createWaitingView(
   );
 }
 
+function getConnectingContent(state: SessionState): {
+  readonly badge: string;
+  readonly heading: string;
+  readonly description: string;
+  readonly isConnected: boolean;
+  readonly cancelLabel: string;
+} {
+  if (state.isMockMode) {
+    return {
+      badge: 'Perangkat ditemukan',
+      heading: 'Menghubungkan perangkat',
+      description:
+        'Kedua perangkat telah terhubung ke ruang. Menyiapkan jalur WebRTC DataChannel yang terenkripsi.',
+      isConnected: false,
+      cancelLabel: 'Batalkan koneksi',
+    };
+  }
+
+  switch (state.connectionStage) {
+    case 'peer_found':
+      return {
+        badge: 'Perangkat ditemukan',
+        heading: 'Perangkat ditemukan',
+        description:
+          'Kedua perangkat sudah berada di ruang yang sama. Memulai sambungan WebRTC.',
+        isConnected: false,
+        cancelLabel: 'Batalkan koneksi',
+      };
+    case 'negotiating':
+      return {
+        badge: 'Negosiasi WebRTC',
+        heading: 'Negosiasi WebRTC',
+        description:
+          'Bertukar Offer/Answer SDP dan kandidat jaringan ICE untuk mencari jalur langsung antar browser.',
+        isConnected: false,
+        cancelLabel: 'Batalkan koneksi',
+      };
+    case 'connected':
+      return {
+        badge: 'Koneksi P2P berhasil',
+        heading: 'Koneksi P2P berhasil',
+        description:
+          'DataChannel langsung antar browser telah terbuka. Tahap verifikasi keamanan dan transfer file akan ditambahkan pada fase berikutnya.',
+        isConnected: true,
+        cancelLabel: 'Tutup koneksi',
+      };
+    case 'connecting':
+    default:
+      return {
+        badge: 'Perangkat ditemukan',
+        heading: 'Menghubungkan perangkat',
+        description:
+          'Menyiapkan RTCPeerConnection dan saluran WebRTC DataChannel yang terenkripsi.',
+        isConnected: false,
+        cancelLabel: 'Batalkan koneksi',
+      };
+  }
+}
+
 function createConnectingView(
   state: SessionState,
   callbacks: ActiveViewCallbacks,
 ): HTMLElement {
   const hasValidCode =
     state.roomCode !== null && ROOM_CODE_PATTERN.test(state.roomCode);
+  const content = getConnectingContent(state);
+
+  const visual = content.isConnected
+    ? el(
+        'div',
+        {
+          className:
+            'mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-success-soft text-success',
+        },
+        icons.checkCircle('h-7 w-7'),
+      )
+    : el(
+        'div',
+        { className: 'relative mx-auto flex h-16 w-16 items-center justify-center' },
+        el('div', {
+          className: 'animate-pulse-ring absolute inset-0 rounded-full bg-accent/15',
+          attrs: { 'aria-hidden': 'true' },
+        }),
+        el(
+          'div',
+          {
+            className:
+              'relative flex h-12 w-12 items-center justify-center rounded-2xl bg-accent-soft text-accent',
+          },
+          el('div', { className: 'animate-spin-slow' }, icons.loader('w-5 h-5')),
+        ),
+      );
+
+  const badgeClass = content.isConnected
+    ? 'inline-flex items-center gap-1.5 rounded-full border border-success/25 bg-success-soft px-3 py-1 text-[11.5px] font-medium text-success'
+    : 'inline-flex items-center gap-1.5 rounded-full border border-accent/20 bg-accent-soft px-3 py-1 text-[11.5px] font-medium text-accent';
 
   return el(
     'div',
     {
       className: 'animate-view-enter space-y-6 py-4 text-center',
-      attrs: { role: 'status', 'aria-busy': 'true' },
+      attrs: { role: 'status', 'aria-busy': content.isConnected ? 'false' : 'true' },
     },
-    el(
-      'div',
-      { className: 'relative mx-auto flex h-16 w-16 items-center justify-center' },
-      el('div', {
-        className: 'animate-pulse-ring absolute inset-0 rounded-full bg-accent/15',
-        attrs: { 'aria-hidden': 'true' },
-      }),
-      el(
-        'div',
-        {
-          className:
-            'relative flex h-12 w-12 items-center justify-center rounded-2xl bg-accent-soft text-accent',
-        },
-        el('div', { className: 'animate-spin-slow' }, icons.loader('w-5 h-5')),
-      ),
-    ),
+    visual,
     el(
       'div',
       { className: 'flex flex-col items-center space-y-2' },
       el(
         'span',
-        {
-          className:
-            'inline-flex items-center gap-1.5 rounded-full border border-success/25 bg-success-soft px-3 py-1 text-[11.5px] font-medium text-success',
-        },
-        icons.checkCircle('h-3.5 w-3.5'),
-        el('span', { text: 'Perangkat terpasang' }),
+        { className: badgeClass },
+        content.isConnected ? icons.checkCircle('h-3.5 w-3.5') : null,
+        el('span', { text: content.badge }),
       ),
       el('h1', {
         className: 'text-xl font-semibold tracking-tight text-ink',
-        text: 'Membuka koneksi langsung',
+        text: content.heading,
       }),
       el('p', {
         className: 'max-w-[38ch] text-sm leading-relaxed text-ink-muted',
-        text: 'Kedua perangkat telah terhubung ke ruang. Menyiapkan jalur WebRTC DataChannel yang terenkripsi.',
+        text: content.description,
       }),
       hasValidCode && state.roomCode
         ? el('div', { className: 'pt-1' }, renderRoomCodePill(state.roomCode))
         : null,
     ),
-    createCancelButton(callbacks.onCancel, 'Batalkan koneksi'),
+    createCancelButton(callbacks.onCancel, content.cancelLabel),
   );
 }
 

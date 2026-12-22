@@ -3,7 +3,25 @@ import {
   PROTOCOL_VERSION,
   ROOM_CODE_LENGTH,
 } from '../config/protocol.ts';
-import type { PeerRole, SessionAction, SessionState } from './types.ts';
+import type {
+  ConnectionStage,
+  PeerRole,
+  SessionAction,
+  SessionState,
+} from './types.ts';
+
+function describeConnectionStage(stage: ConnectionStage): string {
+  switch (stage) {
+    case 'peer_found':
+      return 'Perangkat ditemukan.';
+    case 'connecting':
+      return 'Menghubungkan perangkat.';
+    case 'negotiating':
+      return 'Negosiasi WebRTC sedang berlangsung.';
+    case 'connected':
+      return 'Koneksi P2P berhasil. DataChannel terbuka.';
+  }
+}
 
 export function createInitialState(
   maxReceiverBytes: number,
@@ -22,6 +40,7 @@ export function createInitialState(
     roomCode: null,
     roomTtlSec: null,
     isJoining: false,
+    connectionStage: null,
     verificationCode: null,
     offeredFile: null,
     approvalDecisionLocked: false,
@@ -107,7 +126,8 @@ export function sessionReducer(
         roomCode: null,
         roomTtlSec: null,
         localNotice: null,
-        announcement: 'Membuat ruang di server…',
+        connectionStage: null,
+        announcement: 'Membuat ruang…',
       };
 
     case 'ROOM_CREATED':
@@ -120,6 +140,7 @@ export function sessionReducer(
         roomCode: action.roomCode,
         roomTtlSec: action.ttlSec,
         isJoining: false,
+        connectionStage: null,
         verificationCode: null,
         offeredFile: null,
         approvalDecisionLocked: false,
@@ -129,7 +150,7 @@ export function sessionReducer(
         outcomeMessage: null,
         localNotice: null,
         activePresetId: null,
-        announcement: `Ruang ${action.roomCode.split('').join(' ')} dibuat. Menunggu penerima bergabung.`,
+        announcement: `Ruang ${action.roomCode.split('').join(' ')} dibuat. Menunggu penerima.`,
       };
 
     case 'START_JOINING_RECEIVER':
@@ -162,23 +183,38 @@ export function sessionReducer(
       return { ...state, roomTtlSec: next };
     }
 
-    case 'ENTER_CONNECTING':
+    case 'ENTER_CONNECTING': {
+      const stage: ConnectionStage = action.connectionStage ?? 'peer_found';
       return {
         ...state,
         phase: 'connecting',
         roomCode: action.roomCode,
         isJoining: false,
         roomTtlSec: null,
+        connectionStage: stage,
         localNotice: null,
         announcement: state.isMockMode
           ? 'Kedua perangkat bergabung. Membuka koneksi langsung.'
-          : 'Kedua perangkat sudah bergabung. Transfer file belum tersedia.',
+          : describeConnectionStage(stage),
       };
+    }
+
+    case 'UPDATE_CONNECTION_STAGE': {
+      if (state.phase !== 'connecting') {
+        return state;
+      }
+      return {
+        ...state,
+        connectionStage: action.stage,
+        announcement: describeConnectionStage(action.stage),
+      };
+    }
 
     case 'ENTER_HANDSHAKING':
       return {
         ...state,
         phase: 'handshaking',
+        connectionStage: null,
         verificationCode: action.verificationCode,
         effectiveMaxBytes: action.effectiveMaxBytes,
         announcement: `Koneksi terbuka. Cocokkan kode verifikasi ${action.verificationCode}.`,
@@ -263,6 +299,7 @@ export function sessionReducer(
         phase: 'error',
         isJoining: false,
         roomTtlSec: null,
+        connectionStage: null,
         outcomeCode: action.code,
         outcomeMessage: action.message,
         receivedFile: null,
@@ -275,6 +312,7 @@ export function sessionReducer(
         phase: 'cancelled',
         isJoining: false,
         roomTtlSec: null,
+        connectionStage: null,
         outcomeCode: action.code,
         outcomeMessage: action.message,
         receivedFile: null,

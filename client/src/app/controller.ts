@@ -46,7 +46,13 @@ export class BeamAppController {
     const dispatch = (action: SessionAction) => this.dispatch(action);
     this.driver = env.mockMode
       ? new MockSessionDriver(dispatch, () => this.state.generationId)
-      : new RoomDriver(dispatch, () => this.state, () => new WebSocketSignalingClient(env.wsUrl));
+      : new RoomDriver(
+          dispatch,
+          () => this.state,
+          () => new WebSocketSignalingClient(env.wsUrl),
+          undefined,
+          { stunUrl: env.stunUrl },
+        );
     window.addEventListener('pagehide', () => {
       if (this.state.phase === 'waiting' || this.state.phase === 'connecting') {
         this.driver.cancel();
@@ -211,17 +217,7 @@ export class BeamAppController {
       case 'connecting':
       case 'handshaking':
       case 'waiting_approval':
-      case 'transferring':
-        if (driver instanceof RoomDriver && (state.phase === 'connecting' || !state.roomCode)) {
-          return el('div', { className: 'space-y-4 text-center' },
-            el('p', { text: state.announcement }),
-            el('button', {
-              className: 'rounded-xl border border-line px-4 py-2',
-              text: 'Batalkan sesi',
-              on: { click: () => driver.cancel() },
-            }),
-          );
-        }
+      case 'transferring': {
         const view = createActiveView(state, {
           onCancel: () => this.driver.cancel(),
           onMockPeerJoined: () => {
@@ -254,6 +250,7 @@ export class BeamAppController {
           }
         }
         return view;
+      }
 
       case 'completed':
         return createCompletedView(state, {
@@ -351,7 +348,9 @@ export class BeamAppController {
           'mx-auto mt-8 mb-10 w-full max-w-[540px] px-4 text-center text-[11.5px] text-ink-subtle sm:px-0',
       },
       el('p', {
-        text: state.isMockMode ? 'BeamP2P · Simulasi lokal' : 'BeamP2P · WebSocket v1 · Hanya pemasangan perangkat',
+        text: state.isMockMode
+          ? 'BeamP2P · Simulasi lokal'
+          : 'BeamP2P · WebSocket v1 · Negosiasi WebRTC',
       }),
     );
 
