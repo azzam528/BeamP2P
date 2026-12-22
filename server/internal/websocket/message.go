@@ -23,9 +23,11 @@ const (
 type request struct {
 	Version *int   `json:"v"`
 	Type    string `json:"type"`
-	// Preserve explicit null so ping can reject even a null payload.
-	Code    jsontext.Value `json:"code"`
-	Payload jsontext.Value `json:"payload"`
+	// Simpan bentuk JSON agar null tetap berbeda dari kolom yang hilang.
+	Code      jsontext.Value `json:"code"`
+	Payload   jsontext.Value `json:"payload"`
+	SDP       jsontext.Value `json:"sdp"`
+	Candidate jsontext.Value `json:"candidate"`
 }
 
 type Message struct {
@@ -42,21 +44,33 @@ func errorMessage(code string) Message {
 	return Message{Version: ProtocolVersion, Type: TypeError, Code: code}
 }
 
-func dispatch(data []byte, rooms *room.Registry, peer *room.Peer) Message {
+// socketSession hanya dipakai oleh pembaca socket. Setelah memasuki protokol
+// room, diagnostik lama tidak boleh menyisipkan pesan ke sesi signaling.
+type socketSession struct {
+	rooms        *room.Registry
+	peer         *room.Peer
+	roomProtocol bool
+}
+
+// dispatch memisahkan balasan diagnostik dari kejadian yang diantrekan registry.
+func (session *socketSession) dispatch(data []byte) Message {
 	var req request
 	err := json.Unmarshal(data, &req, json.RejectUnknownMembers(true))
 	if err != nil {
-		// Identify room requests even when an unknown member precedes type.
+		// Kenali jenis permintaan meskipun kolom asing muncul sebelum type.
 		var header struct {
 			Type string `json:"type"`
 		}
 		_ = json.Unmarshal(data, &header)
 		req.Type = header.Type
 	}
-	isRoom := req.Type == "create" || req.Type == "join"
+	switch req.Type {
+	case "create", "join", "offer", "answer", "ice-candidate":
+		session.roomProtocol = true
+	}
 	reject := func(code string) Message {
-		if isRoom {
-			rooms.Reject(peer, code)
+		if session.roomProtocol {
+			session.rooms.Reject(session.peer, code)
 			return Message{}
 		}
 		return errorMessage(code)
@@ -67,24 +81,45 @@ func dispatch(data []byte, rooms *room.Registry, peer *room.Peer) Message {
 	if *req.Version != ProtocolVersion {
 		return reject(CodeBadVersion)
 	}
-	if req.Type != "join" && len(req.Code) != 0 || isRoom && len(req.Payload) != 0 {
+	if !req.allowedFields() {
 		return reject(CodeBadMessage)
 	}
 	switch req.Type {
 	case "create":
-		rooms.Create(peer)
+		session.rooms.Create(session.peer)
 		return Message{}
 	case "join":
 		var code string
 		if json.Unmarshal(req.Code, &code) != nil {
 			return reject(CodeBadMessage)
 		}
-		rooms.Join(peer, code)
+		session.rooms.Join(session.peer, code)
 		return Message{}
-	case TypePing:
-		if len(req.Payload) != 0 {
-			return errorMessage(CodeBadMessage)
+	case "offer", "answer":
+		var sdp string
+		if json.Unmarshal(req.SDP, &sdp) != nil || len(sdp) == 0 || len(sdp) > maxSDPBytes {
+			return reject(CodeBadMessage)
 		}
+		session.rooms.Relay(session.peer, req.Type, data, false)
+		return Message{}
+	case "ice-candidate":
+		if !validCandidate(req.Candidate) {
+			return reject(CodeBadMessage)
+		}
+		endOfCandidates := req.Candidate.Kind() == 'n'
+		session.rooms.Relay(session.peer, req.Type, data, endOfCandidates)
+		return Message{}
+	}
+	if session.roomProtocol {
+		return reject(CodeBadMessage)
+	}
+	return diagnosticResponse(req)
+}
+
+// diagnosticResponse mempertahankan alat uji lama untuk socket bebas.
+func diagnosticResponse(req request) Message {
+	switch req.Type {
+	case TypePing:
 		return Message{Version: ProtocolVersion, Type: TypePong}
 	case TypeEcho:
 		var payload *string
