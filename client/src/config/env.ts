@@ -1,3 +1,5 @@
+export const DEFAULT_STUN_URL = 'stun:stun.l.google.com:19302' as const;
+
 export interface AppEnv {
   readonly wsUrl: string;
   readonly stunUrl: string;
@@ -13,7 +15,7 @@ export function resolveEnv(): AppEnv {
 
   return {
     wsUrl: env.VITE_WS_URL?.trim() || fallback,
-    stunUrl: env.VITE_STUN_URL?.trim() || 'stun:stun.l.google.com:19302',
+    stunUrl: env.VITE_STUN_URL?.trim() || DEFAULT_STUN_URL,
     mockMode: env.VITE_MOCK_MODE === 'true',
   };
 }

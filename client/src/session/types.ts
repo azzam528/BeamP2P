@@ -2,6 +2,16 @@ import type { ProtocolVersion } from '../transport/wsProtocol.ts';
 
 export type PeerRole = 'sender' | 'receiver';
 
+/**
+ * Tahap rinci selama fase `connecting` agar UI dapat menampilkan progres WebRTC
+ * yang akurat tanpa mengklaim koneksi berhasil sebelum DataChannel terbuka.
+ */
+export type ConnectionStage =
+  | 'peer_found'
+  | 'connecting'
+  | 'negotiating'
+  | 'connected';
+
 export type SessionPhase =
   | 'idle'
   | 'waiting'
@@ -92,6 +102,8 @@ export interface SessionState {
   readonly roomTtlSec: number | null;
   /** True saat receiver sedang menunggu balasan `joined` dari signaling. */
   readonly isJoining: boolean;
+  /** Tahap rinci negosiasi WebRTC ketika `phase === 'connecting'`. */
+  readonly connectionStage: ConnectionStage | null;
 
   /** Kode verifikasi 8 digit hex terformat (`XXXX · XXXX`) pada tahap Handshaking. */
   readonly verificationCode: string | null;
@@ -129,7 +141,8 @@ export type SessionAction =
   | { type: 'START_CREATING' }
   | { type: 'ROOM_CREATED'; roomCode: string; ttlSec: number }
   | { type: 'TICK_ROOM_TTL'; remainingSec?: number }
-  | { type: 'ENTER_CONNECTING'; roomCode: string }
+  | { type: 'ENTER_CONNECTING'; roomCode: string; connectionStage?: ConnectionStage }
+  | { type: 'UPDATE_CONNECTION_STAGE'; stage: ConnectionStage }
   | {
       type: 'ENTER_HANDSHAKING';
       verificationCode: string;

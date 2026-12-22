@@ -86,9 +86,9 @@ function getOutcomePresentation(state: SessionState): OutcomePresentation {
       return {
         tone: 'danger',
         icon: () => icons.wifiOff('w-6 h-6'),
-        title: 'Perangkat lain terputus',
+        title: 'Koneksi terputus',
         fallbackMessage:
-          'Koneksi dengan perangkat pasangan terputus sebelum proses selesai. Data parsial telah dibuang.',
+          'Perangkat lain terputus sebelum proses selesai. Data parsial telah dibuang.',
         actionLabel: isSender ? 'Buat ruang baru' : 'Masukkan kode baru',
         showRetryIcon: true,
       };
@@ -96,9 +96,9 @@ function getOutcomePresentation(state: SessionState): OutcomePresentation {
       return {
         tone: 'danger',
         icon: () => icons.wifiOff('w-6 h-6'),
-        title: 'Koneksi langsung gagal',
+        title: 'Koneksi gagal',
         fallbackMessage:
-          'Tidak dapat membuka jalur langsung antar perangkat. Coba jaringan Wi-Fi yang sama atau jaringan lain.',
+          'Koneksi langsung gagal. Coba Wi-Fi lain atau jaringan yang sama.',
         actionLabel: 'Coba lagi',
         showRetryIcon: true,
       };

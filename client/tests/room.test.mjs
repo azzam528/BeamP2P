@@ -43,10 +43,51 @@ function setup(t, role = 'sender', mock = false) {
     setTimeout: schedule, setInterval: schedule,
     clearTimeout: key => timers.delete(key), clearInterval: key => timers.delete(key),
   };
-  const driver = new RoomDriver(dispatch, () => state,
-    () => new WebSocketSignalingClient('ws://test/ws'), clock);
+  const peers = [];
+  const createPeerConnection = (config) => {
+    const peer = {
+      config,
+      iceConnectionState: 'new',
+      connectionState: 'new',
+      localDescription: null,
+      sctp: { maxMessageSize: 65536 },
+      closed: false,
+      onicecandidate: null,
+      oniceconnectionstatechange: null,
+      onconnectionstatechange: null,
+      ondatachannel: null,
+      createDataChannel(label, options) {
+        return {
+          label,
+          ordered: options?.ordered ?? true,
+          binaryType: 'blob',
+          readyState: 'connecting',
+          onopen: null,
+          onclose: null,
+          onerror: null,
+          onmessage: null,
+          close() { this.readyState = 'closed'; },
+        };
+      },
+      async createOffer() { return { type: 'offer', sdp: 'v=0\r\noffer' }; },
+      async setLocalDescription(desc) { this.localDescription = desc; },
+      async setRemoteDescription() {},
+      async createAnswer() { return { type: 'answer', sdp: 'v=0\r\nanswer' }; },
+      async addIceCandidate() {},
+      close() { this.closed = true; },
+    };
+    peers.push(peer);
+    return peer;
+  };
+  const driver = new RoomDriver(
+    dispatch,
+    () => state,
+    () => new WebSocketSignalingClient('ws://test/ws'),
+    clock,
+    { createPeerConnection },
+  );
   return {
-    driver, sockets, timers, dispatch,
+    driver, sockets, peers, timers, dispatch,
     get state() { return state; },
     // Jalankan satu callback meski tab tertunda beberapa detik.
     tick(ms) {
@@ -65,7 +106,7 @@ function setup(t, role = 'sender', mock = false) {
   };
 }
 
-test('create hanya sekali, TTL mengikuti jam, joined menghentikan hitung mundur', t => {
+test('create hanya sekali, TTL mengikuti jam, joined menghentikan hitung mundur', async t => {
   const h = setup(t);
   const s = h.start();
   h.driver.start();
@@ -79,10 +120,17 @@ test('create hanya sekali, TTL mengikuti jam, joined menghentikan hitung mundur'
   s.receive(joined('sender'));
   assert.equal(h.state.phase, 'connecting');
   assert.equal(h.state.roomTtlSec, null);
-  assert.equal(h.timers.size, 0);
-  assert.equal(s.frames.length, 1);
+  // Di Phase 5, timer TTL digantikan oleh tepat satu timer timeout koneksi WebRTC (20 detik).
+  assert.equal(h.timers.size, 1);
+  assert.equal([...h.timers.values()][0].delay, 20000);
+  // Beri kesempatan rantai Promise `signalQueue` menyelesaikan createOffer + setLocalDescription.
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(s.frames[0].type, 'create');
+  assert.equal(s.frames[1].type, 'offer');
   s.receive({ v: 1, type: 'peer-left', reason: 'disconnect' });
   assert.equal(h.state.outcomeCode, 'PEER_DISCONNECTED');
+  assert.equal(h.timers.size, 0);
+  assert.equal(h.peers[0].closed, true);
 });
 
 test('join menolak format salah sebelum membuka socket dan mempertahankan nol awal', t => {
@@ -95,9 +143,13 @@ test('join menolak format salah sebelum membuka socket dan mempertahankan nol aw
   assert.deepEqual(s.frames, [{ v: 1, type: 'join', code: '000042' }]);
   s.receive(joined('receiver'));
   assert.equal(h.state.phase, 'connecting');
-  assert.equal(h.timers.size, 0);
+  // Di Phase 5, timer timeout koneksi WebRTC (20 detik) aktif sampai DataChannel terbuka.
+  assert.equal(h.timers.size, 1);
+  assert.equal([...h.timers.values()][0].delay, 20000);
   s.receive({ v: 1, type: 'peer-left', reason: 'timeout' });
   assert.equal(h.state.outcomeCode, 'TIMEOUT');
+  assert.equal(h.timers.size, 0);
+  assert.equal(h.peers[0].closed, true);
 });
 
 test('cancel saat membuka socket, retry dan callback usang', t => {
