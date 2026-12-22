@@ -72,6 +72,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	peer := room.NewPeer()
+	session := socketSession{rooms: h.rooms, peer: peer}
 	free := time.AfterFunc(room.Free, func() { h.rooms.TimeoutFree(peer) })
 	defer free.Stop()
 	diagnostics := make(chan Message)
@@ -105,7 +106,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			closeWith(conn, gorilla.CloseInvalidFramePayloadData, "invalid UTF-8")
 			return
 		}
-		response := dispatch(data, h.rooms, peer)
+		response := session.dispatch(data)
 		if response.Type != "" {
 			select {
 			case diagnostics <- response:
@@ -128,6 +129,8 @@ func closeWith(conn *gorilla.Conn, code int, reason string) {
 	_ = conn.WriteControl(gorilla.CloseMessage, gorilla.FormatCloseMessage(code, reason), time.Now().Add(writeWait))
 }
 
+// writePump adalah satu-satunya penulis pesan aplikasi setelah socket diterima.
+// Sinyal dan pemberitahuan room mengikuti urutan channel yang sama.
 func (h *Handler) writePump(conn *gorilla.Conn, peer *room.Peer, diagnostics <-chan Message, stop <-chan struct{}) {
 	ticker := time.NewTicker(h.pingPeriod)
 	defer ticker.Stop()
@@ -144,6 +147,16 @@ func (h *Handler) writePump(conn *gorilla.Conn, peer *room.Peer, diagnostics <-c
 				return
 			}
 		case e := <-peer.Events():
+			if e.Signal != nil {
+				h.rooms.Dequeued(peer, e)
+				if conn.SetWriteDeadline(time.Now().Add(writeWait)) != nil {
+					return
+				}
+				if conn.WriteMessage(gorilla.TextMessage, e.Signal) != nil {
+					return
+				}
+				continue
+			}
 			if writeMessage(conn, roomMessage(e)) != nil {
 				return
 			}

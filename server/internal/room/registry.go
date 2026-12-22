@@ -17,19 +17,26 @@ const (
 	MaxSockets = 256
 )
 
-// Each peer belongs to one socket for its entire lifetime.
-// Only Registry accesses its state, under mu.
+// Peer mewakili satu socket. Registry.mu melindungi semua perubahan status
+// dan penghitung antrean. Hanya penulis socket yang mengambil pesan.
 type Peer struct {
-	current   *Room
-	ended     bool
-	freeUntil time.Time
-	events    chan Event
+	current        *Room
+	ended          bool
+	freeUntil      time.Time
+	events         chan Event
+	localSDPSent   bool
+	candidateCount int
+	gatheringDone  bool
+	queuedBytes    int
 }
 
+// Event membawa pemberitahuan server atau satu pesan signaling yang sudah diperiksa.
 type Event struct {
 	Type, Code, Role, Reason string
+	Signal                   []byte
 }
 
+// Events hanya memberi hak baca agar urutan pengiriman ditentukan registry.
 func (p *Peer) Events() <-chan Event { return p.events }
 
 type Room struct {
@@ -58,8 +65,7 @@ func randomCode() (string, error) {
 }
 
 func NewPeer() *Peer {
-	// At most created, joined and one terminal event. No network I/O under mu.
-	return &Peer{events: make(chan Event, 3), freeUntil: time.Now().Add(Free)}
+	return &Peer{events: make(chan Event, maxEvents), freeUntil: time.Now().Add(Free)}
 }
 
 func (r *Registry) TimeoutFree(p *Peer) {
