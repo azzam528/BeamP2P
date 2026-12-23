@@ -168,7 +168,8 @@ func (h *Handler) writePump(conn *gorilla.Conn, peer *room.Peer, diagnostics <-c
 				}
 				closeWith(conn, code, e.Code)
 				return
-			case "peer-left":
+			case "peer-left", "detached":
+				// JSON sudah selesai ditulis sebelum frame penutup dikirim.
 				closeWith(conn, gorilla.CloseNormalClosure, e.Reason)
 				return
 			}
