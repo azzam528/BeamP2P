@@ -102,16 +102,23 @@ function getOutcomePresentation(state: SessionState): OutcomePresentation {
         actionLabel: 'Coba lagi',
         showRetryIcon: true,
       };
-    case 'TIMEOUT':
+    case 'TIMEOUT': {
+      let title = 'Waktu tunggu habis';
+      if (state.outcomeMessage === 'Waktu verifikasi habis.') {
+        title = 'Waktu verifikasi habis';
+      } else if (state.outcomeMessage === 'Waktu persetujuan habis.') {
+        title = 'Waktu persetujuan habis';
+      }
       return {
         tone: 'warning',
         icon: () => icons.clock('w-6 h-6'),
-        title: 'Waktu tunggu habis',
+        title,
         fallbackMessage:
           'Langkah tidak selesai dalam batas waktu yang ditentukan. Silakan mulai sesi baru.',
         actionLabel: 'Coba lagi',
         showRetryIcon: true,
       };
+    }
     case 'USER_CANCELLED':
       return {
         tone: 'neutral',
@@ -125,9 +132,9 @@ function getOutcomePresentation(state: SessionState): OutcomePresentation {
       return {
         tone: 'warning',
         icon: () => icons.close('w-6 h-6'),
-        title: 'Transfer ditolak',
+        title: 'File ditolak',
         fallbackMessage:
-          'Penerima menolak penawaran file. Tidak ada byte isi file yang dikirim.',
+          'File ditolak oleh penerima. Tidak ada byte isi file yang dikirim.',
         actionLabel: isSender ? 'Buat ruang baru' : 'Masukkan kode baru',
         showRetryIcon: false,
       };

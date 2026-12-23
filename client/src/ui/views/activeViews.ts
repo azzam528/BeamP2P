@@ -19,6 +19,7 @@ export interface ActiveViewCallbacks {
   readonly onRejectVerification: () => void;
   readonly onAcceptFile: () => void;
   readonly onDeclineFile: () => void;
+  readonly onCloseAccepted: () => void;
 }
 
 function formatCodeDisplay(code: string): string {
@@ -402,12 +403,12 @@ function getConnectingContent(state: SessionState): {
       };
     case 'connected':
       return {
-        badge: 'Koneksi P2P berhasil',
-        heading: 'Koneksi P2P berhasil',
+        badge: 'Koneksi P2P terbuka',
+        heading: 'Memverifikasi perangkat.',
         description:
-          'DataChannel langsung antar browser telah terbuka. Tahap verifikasi keamanan dan transfer file akan ditambahkan pada fase berikutnya.',
+          'DataChannel langsung telah terbuka. Bertukar pesan hello dan menghitung kode verifikasi DTLS.',
         isConnected: true,
-        cancelLabel: 'Tutup koneksi',
+        cancelLabel: 'Batalkan sesi',
       };
     case 'connecting':
     default:
@@ -539,19 +540,34 @@ function createHandshakingView(
 
     actions = el(
       'div',
-      { className: 'grid grid-cols-1 gap-2.5 sm:grid-cols-2' },
-      rejectBtn,
-      approveBtn,
+      { className: 'space-y-3' },
+      el(
+        'div',
+        { className: 'grid grid-cols-1 gap-2.5 sm:grid-cols-2' },
+        rejectBtn,
+        approveBtn,
+      ),
+      createCancelButton(callbacks.onCancel, 'Batalkan sesi'),
     );
   } else {
     actions = el(
       'div',
       { className: 'space-y-3' },
-      el('p', {
-        className:
-          'rounded-xl bg-surface-subtle px-3.5 py-2.5 text-center text-xs leading-relaxed text-ink-muted',
-        text: 'Bacakan kode di atas kepada pengirim atau cocokkan kedua layar. Menunggu pengirim melanjutkan.',
-      }),
+      el(
+        'div',
+        {
+          className:
+            'rounded-xl bg-surface-subtle px-3.5 py-2.5 text-center text-xs leading-relaxed text-ink-muted',
+        },
+        el('p', {
+          className: 'font-medium text-ink',
+          text: 'Menunggu konfirmasi pengirim.',
+        }),
+        el('p', {
+          className: 'mt-1',
+          text: 'Bandingkan layar secara langsung atau bacakan kode melalui telepon atau saluran komunikasi tepercaya.',
+        }),
+      ),
       createCancelButton(callbacks.onCancel),
     );
   }
@@ -572,11 +588,11 @@ function createHandshakingView(
       ),
       el('h1', {
         className: 'text-[22px] font-semibold tracking-tight text-ink',
-        text: 'Verifikasi pasangan',
+        text: 'Cocokkan kode verifikasi.',
       }),
       el('p', {
-        className: 'max-w-[38ch] text-sm leading-relaxed text-ink-muted',
-        text: 'Pastikan kode keamanan berikut identik di kedua layar sebelum informasi file dikirim.',
+        className: 'max-w-[40ch] text-sm leading-relaxed text-ink-muted',
+        text: 'Bandingkan kedua layar atau gunakan panggilan tepercaya. Kode verifikasi ini berbeda dari kode ruang 6 digit dan tidak melewati server signaling.',
       }),
     ),
     el(
@@ -601,6 +617,12 @@ function createHandshakingView(
           })
         : null,
     ),
+    state.role === 'sender'
+      ? el('p', {
+          className: 'text-center text-xs leading-relaxed text-ink-subtle',
+          text: 'Metadata file baru akan dikirim setelah Anda menekan tombol “Kode cocok, lanjut”.',
+        })
+      : null,
     actions,
   );
 }
@@ -610,6 +632,69 @@ function createWaitingApprovalView(
   callbacks: ActiveViewCallbacks,
 ): HTMLElement {
   const file = state.offeredFile ?? state.selectedFile;
+
+  // Phase 6B: setelah Accept, tampilkan status disetujui tanpa simulasi transfer atau progress palsu.
+  if (state.approvalAccepted) {
+    return el(
+      'div',
+      {
+        className: 'animate-view-enter space-y-5 text-center',
+        attrs: { role: 'status' },
+      },
+      el(
+        'div',
+        {
+          className:
+            'mx-auto flex h-13 w-13 items-center justify-center rounded-2xl bg-success-soft text-success',
+        },
+        icons.checkCircle('h-7 w-7'),
+      ),
+      el(
+        'div',
+        { className: 'space-y-1.5' },
+        el('h1', {
+          className: 'text-[22px] font-semibold tracking-tight text-ink',
+          text: 'File diterima untuk ditransfer.',
+        }),
+        el('p', {
+          className: 'mx-auto max-w-[38ch] text-sm leading-relaxed text-ink-muted',
+          text: 'File telah disetujui. Transfer file akan tersedia pada fase berikutnya.',
+        }),
+      ),
+      file
+        ? el(
+            'div',
+            {
+              className:
+                'mx-auto flex max-w-full items-center gap-3 rounded-xl border border-line bg-surface-subtle/60 px-3.5 py-2.5 text-left',
+            },
+            icons.file('h-4 w-4 shrink-0 text-success'),
+            el(
+              'div',
+              { className: 'min-w-0 flex-1' },
+              el('p', {
+                className: 'break-words text-sm font-medium text-ink',
+                text: file.name,
+              }),
+              el('p', {
+                className: 'mt-0.5 text-xs text-ink-muted tabular-nums',
+                text: `${formatBinarySize(file.size)} · Tipe yang diklaim: ${file.mime}`,
+              }),
+            ),
+          )
+        : null,
+      el(
+        'button',
+        {
+          className:
+            'flex min-h-[46px] w-full items-center justify-center rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-white shadow-button transition-colors hover:bg-accent-hover',
+          attrs: { type: 'button' },
+          on: { click: callbacks.onCloseAccepted },
+        },
+        el('span', { text: 'Selesai & tutup sesi' }),
+      ),
+    );
+  }
 
   if (state.role === 'sender') {
     return el(
@@ -628,7 +713,7 @@ function createWaitingApprovalView(
         { className: 'space-y-1.5' },
         el('h1', {
           className: 'text-xl font-semibold tracking-tight text-ink',
-          text: 'Menunggu persetujuan',
+          text: 'Menunggu persetujuan penerima.',
         }),
         el('p', {
           className: 'text-sm leading-relaxed text-ink-muted',
@@ -741,7 +826,11 @@ function createWaitingApprovalView(
               }),
               el('p', {
                 className: 'mt-1 text-xs text-ink-muted tabular-nums',
-                text: `${formatBinarySize(file.size)} · ${file.mime}`,
+                text: `${formatBinarySize(file.size)} · Tipe yang diklaim: ${file.mime}`,
+              }),
+              el('p', {
+                className: 'mt-1 text-[11px] text-ink-subtle',
+                text: 'Tipe file merupakan klaim pengirim dan belum diverifikasi oleh aplikasi.',
               }),
             ),
           ),

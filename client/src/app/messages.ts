@@ -12,7 +12,7 @@ export function describeOutcome(
     case 'USER_CANCELLED':
       return 'Transfer dibatalkan.';
     case 'USER_DECLINED':
-      return 'Penerima menolak transfer. Tidak ada isi file yang dikirim.';
+      return 'File ditolak oleh penerima. Tidak ada isi file yang dikirim.';
     case 'VERIFICATION_MISMATCH':
       return 'Pasangan tidak cocok. Buat kode ruang baru untuk keamanan.';
     case 'ROOM_UNAVAILABLE':

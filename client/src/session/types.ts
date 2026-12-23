@@ -111,6 +111,8 @@ export interface SessionState {
   readonly offeredFile: FileSummary | null;
   /** Mencegah klik ganda Accept/Decline (FR-05). */
   readonly approvalDecisionLocked: boolean;
+  /** True setelah penerima menyetujui file pada Phase 6B (tanpa transfer nyata). */
+  readonly approvalAccepted: boolean;
   /** Batas efektif kedua peer setelah pertukaran `hello`. */
   readonly effectiveMaxBytes: number | null;
 
@@ -150,6 +152,7 @@ export type SessionAction =
     }
   | { type: 'ENTER_WAITING_APPROVAL'; offeredFile: FileSummary }
   | { type: 'LOCK_APPROVAL_DECISION' }
+  | { type: 'APPROVAL_ACCEPTED' }
   | { type: 'ENTER_TRANSFERRING'; totalBytes: number }
   | { type: 'UPDATE_TRANSFER'; metrics: TransferMetrics }
   | { type: 'ENTER_COMPLETED'; receivedFile?: ReceivedFileReady | null }

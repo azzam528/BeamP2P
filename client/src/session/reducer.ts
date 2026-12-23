@@ -44,6 +44,7 @@ export function createInitialState(
     verificationCode: null,
     offeredFile: null,
     approvalDecisionLocked: false,
+    approvalAccepted: false,
     effectiveMaxBytes: null,
     transfer: null,
     receivedFile: null,
@@ -144,6 +145,7 @@ export function sessionReducer(
         verificationCode: null,
         offeredFile: null,
         approvalDecisionLocked: false,
+        approvalAccepted: false,
         transfer: null,
         receivedFile: null,
         outcomeCode: null,
@@ -166,6 +168,7 @@ export function sessionReducer(
         verificationCode: null,
         offeredFile: null,
         approvalDecisionLocked: false,
+        approvalAccepted: false,
         transfer: null,
         receivedFile: null,
         outcomeCode: null,
@@ -217,6 +220,7 @@ export function sessionReducer(
         connectionStage: null,
         verificationCode: action.verificationCode,
         effectiveMaxBytes: action.effectiveMaxBytes,
+        approvalAccepted: false,
         announcement: `Koneksi terbuka. Cocokkan kode verifikasi ${action.verificationCode}.`,
       };
 
@@ -226,6 +230,7 @@ export function sessionReducer(
         phase: 'waiting_approval',
         offeredFile: action.offeredFile,
         approvalDecisionLocked: false,
+        approvalAccepted: false,
         announcement:
           state.role === 'sender'
             ? 'Menunggu persetujuan penerima.'
@@ -236,6 +241,18 @@ export function sessionReducer(
       return {
         ...state,
         approvalDecisionLocked: true,
+      };
+
+    case 'APPROVAL_ACCEPTED':
+      if (state.phase !== 'waiting_approval') {
+        return state;
+      }
+      return {
+        ...state,
+        approvalDecisionLocked: true,
+        approvalAccepted: true,
+        announcement:
+          'File diterima untuk ditransfer. File telah disetujui. Transfer file akan tersedia pada fase berikutnya.',
       };
 
     case 'ENTER_TRANSFERRING':

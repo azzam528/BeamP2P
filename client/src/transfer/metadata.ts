@@ -2,9 +2,32 @@ import { MAX_FILENAME_BYTES, MAX_MIME_LENGTH } from '../config/protocol.ts';
 
 const encoder = new TextEncoder();
 
-/** Karakter kontrol, separator path, dan penanda arah bidi Unicode. */
+/**
+ * Karakter kontrol ASCII, separator path, karakter terlarang filesystem,
+ * dan penanda arah bidi Unicode (termasuk LRM/RLM/ALM serta isolate).
+ */
 const UNSAFE_NAME_CHARS =
-  /[\u0000-\u001F\u007F/\\:*?"<>|\u202A-\u202E\u2066-\u2069]/g;
+  /[\u0000-\u001F\u007F/\\:*?"<>|\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g;
+
+/**
+ * Memotong string berdasarkan batas byte UTF-8 tanpa membelah pasangan surrogate UTF-16.
+ * Mirip seperti mengiterasi karakter Unicode di Python (`for ch in text:`).
+ */
+function truncateToUtf8Bytes(value: string, maxBytes: number): string {
+  let result = '';
+  let usedBytes = 0;
+
+  for (const char of value) {
+    const charBytes = encoder.encode(char).byteLength;
+    if (usedBytes + charBytes > maxBytes) {
+      break;
+    }
+    result += char;
+    usedBytes += charBytes;
+  }
+
+  return result;
+}
 
 /**
  * Normalisasi nama file sesuai PRD bagian 7.4:
@@ -21,12 +44,12 @@ export function sanitizeFilename(raw: string): string {
     return 'download.bin';
   }
 
-  // Potong berdasarkan byte UTF-8 agar tidak melebihi 255 byte.
-  let result = cleaned;
-  while (encoder.encode(result).byteLength > MAX_FILENAME_BYTES) {
-    result = result.slice(0, -1);
+  const truncated = truncateToUtf8Bytes(cleaned, MAX_FILENAME_BYTES).trim();
+  if (truncated.length === 0 || truncated === '.' || truncated === '..') {
+    return 'download.bin';
   }
-  return result.length > 0 ? result : 'download.bin';
+
+  return truncated;
 }
 
 /** Validasi tipe MIME klaim peer (ASCII ≤127 karakter, fallback octet-stream). */
