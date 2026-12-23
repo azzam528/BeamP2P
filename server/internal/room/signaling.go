@@ -40,7 +40,7 @@ func (registry *Registry) Relay(source *Peer, kind string, data []byte, endOfCan
 
 	// Semua pengirim memegang mu. Selama pemeriksaan ini penulis socket
 	// hanya bisa mengurangi isi channel. Satu slot terakhir selalu tersedia
-	// untuk error atau peer-left, bahkan saat kedua peer lambat.
+	// untuk error, peer-left atau detached, bahkan saat kedua peer lambat.
 	if len(target.events) >= maxEvents-1 || target.queuedBytes+len(data) > maxSignalBytes {
 		registry.fail(target, "SERVER_BUSY")
 		return
@@ -49,6 +49,36 @@ func (registry *Registry) Relay(source *Peer, kind string, data []byte, endOfCan
 	target.events <- Event{Type: kind, Signal: data}
 
 	// Aktivitas sah hanya memperpanjang batas diam, bukan umur total pasangan.
+	session.idleUntil = now.Add(Idle)
+	registry.schedule(session)
+}
+
+// Ready mencatat kesiapan satu peer setelah offer dan answer diterima.
+// Hanya browser yang bisa memeriksa hello di DataChannel.
+func (registry *Registry) Ready(peer *Peer) {
+	registry.mu.Lock()
+	defer registry.mu.Unlock()
+
+	if peer.ended {
+		return
+	}
+	session := peer.current
+	now := time.Now()
+	if session != nil && registry.expire(session, now) {
+		return
+	}
+	if session == nil || session.receiver == nil || peer.ready ||
+		!session.sender.localSDPSent || !session.receiver.localSDPSent {
+		registry.fail(peer, "INVALID_STATE")
+		return
+	}
+
+	peer.ready = true
+	if session.sender.ready && session.receiver.ready {
+		registry.remove(session, Event{Type: "detached"})
+		return
+	}
+	// ICE masih boleh lewat selama menunggu peer kedua.
 	session.idleUntil = now.Add(Idle)
 	registry.schedule(session)
 }

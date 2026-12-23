@@ -9,6 +9,7 @@ import (
 
 const (
 	offer         = `{"v":1,"type":"offer","sdp":"v=0\r\n..."}`
+	ready         = `{"v":1,"type":"ready"}`
 	answer        = `{"v":1,"type":"answer","sdp":"v=0\r\nanswer"}`
 	ice           = `{"v":1,"type":"ice-candidate","candidate":{"candidate":"candidate:1","sdpMid":"0","sdpMLineIndex":0}}`
 	endGeneration = `{"v":1,"type":"ice-candidate","candidate":{"candidate":"","sdpMLineIndex":0,"usernameFragment":null}}`
@@ -66,7 +67,7 @@ func expectRejection(t *testing.T, source *gorilla.Conn, message, code string) {
 
 func TestUnpairedSignaling(t *testing.T) {
 	url := serve(t, NewHandler())
-	for _, message := range []string{offer, answer, ice, endGathering} {
+	for _, message := range []string{offer, answer, ice, endGathering, ready} {
 		expectRejection(t, dial(t, url, origin), message, "INVALID_STATE")
 		waiting := dial(t, url, origin)
 		createRoom(t, waiting)
@@ -85,6 +86,8 @@ func TestSignalingOrder(t *testing.T) {
 		{"receiver offer", nil, true, offer},
 		{"sender answer", []string{offer}, false, answer},
 		{"early answer", nil, true, answer},
+		{"before offer", nil, true, ready},
+		{"before answer", []string{offer}, false, ready},
 		{"duplicate offer", []string{offer}, false, offer},
 		{"duplicate answer", []string{offer, answer}, true, answer},
 		{"sender ICE", nil, false, ice},
@@ -110,6 +113,50 @@ func TestSignalingOrder(t *testing.T) {
 			expectClose(t, target, 1000)
 		})
 	}
+}
+
+func TestDetached(t *testing.T) {
+	url := serve(t, NewHandler())
+	for _, firstRole := range []string{"sender", "receiver"} {
+		t.Run(firstRole, func(t *testing.T) {
+			sender, receiver := pairSockets(t, url)
+			forward(t, sender, receiver, offer)
+			forward(t, receiver, sender, answer)
+			first, second := sender, receiver
+			if firstRole == "receiver" {
+				first, second = receiver, sender
+			}
+			send(t, first, gorilla.TextMessage, ready)
+			// ICE dari socket yang sama membuktikan ready pertama sudah diproses.
+			forward(t, first, second, ice)
+			forward(t, second, first, endGathering)
+			send(t, second, gorilla.TextMessage, ready)
+			for _, peer := range []*gorilla.Conn{first, second} {
+				expect(t, peer, `{"v":1,"type":"detached"}`)
+				expectClose(t, peer, gorilla.CloseNormalClosure)
+			}
+		})
+	}
+}
+
+func TestInvalidReady(t *testing.T) {
+	url := serve(t, NewHandler())
+	for _, message := range []string{
+		`{"v":1,"type":"ready","candidate":null}`,
+		`{"v":1,"type":"ready","role":"sender"}`,
+		`{"v":1,"type":"ready","v":1}`,
+		`{"v":1,"type":"detached"}`,
+	} {
+		expectRejection(t, dial(t, url, origin), message, "BAD_MESSAGE")
+	}
+	expectRejection(t, dial(t, url, origin), `{"v":2,"type":"ready"}`, "UNSUPPORTED_VERSION")
+	sender, receiver := pairSockets(t, url)
+	forward(t, sender, receiver, offer)
+	forward(t, receiver, sender, answer)
+	send(t, receiver, gorilla.TextMessage, ready)
+	expectRejection(t, receiver, ready, "INVALID_STATE")
+	expect(t, sender, disconnected)
+	expectClose(t, sender, 1000)
 }
 
 func TestInvalidSignaling(t *testing.T) {

@@ -65,7 +65,7 @@ func (session *socketSession) dispatch(data []byte) Message {
 		req.Type = header.Type
 	}
 	switch req.Type {
-	case "create", "join", "offer", "answer", "ice-candidate":
+	case "create", "join", "offer", "answer", "ice-candidate", "ready", "detached":
 		session.roomProtocol = true
 	}
 	reject := func(code string) Message {
@@ -85,6 +85,9 @@ func (session *socketSession) dispatch(data []byte) Message {
 		return reject(CodeBadMessage)
 	}
 	switch req.Type {
+	case "ready":
+		session.rooms.Ready(session.peer)
+		return Message{}
 	case "create":
 		session.rooms.Create(session.peer)
 		return Message{}

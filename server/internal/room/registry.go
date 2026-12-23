@@ -25,6 +25,7 @@ type Peer struct {
 	freeUntil      time.Time
 	events         chan Event
 	localSDPSent   bool
+	ready          bool
 	candidateCount int
 	gatheringDone  bool
 	queuedBytes    int
@@ -184,14 +185,16 @@ func (r *Registry) expire(m *Room, now time.Time) bool {
 	if m.receiver == nil {
 		r.fail(m.sender, "ROOM_EXPIRED")
 	} else {
-		r.remove(m, "timeout")
+		r.remove(m, Event{Type: "peer-left", Reason: "timeout"})
 	}
 	return true
 }
 
-func (r *Registry) remove(m *Room, reason string) {
+// remove dipanggil di bawah mu. Relay menyisakan satu slot untuk pesan akhir.
+func (r *Registry) remove(m *Room, terminal Event) {
 	delete(r.rooms, m.code)
 	m.timer.Stop()
+	m.timer = nil
 	for _, p := range []*Peer{m.sender, m.receiver} {
 		if p == nil {
 			continue
@@ -199,9 +202,10 @@ func (r *Registry) remove(m *Room, reason string) {
 		p.current = nil
 		if !p.ended {
 			p.ended = true
-			p.events <- Event{Type: "peer-left", Reason: reason}
+			p.events <- terminal
 		}
 	}
+	m.sender, m.receiver = nil, nil
 }
 
 func (r *Registry) fail(p *Peer, code string) {
@@ -212,7 +216,7 @@ func (r *Registry) fail(p *Peer, code string) {
 func (r *Registry) disconnect(p *Peer) {
 	p.ended = true
 	if p.current != nil {
-		r.remove(p.current, "disconnect")
+		r.remove(p.current, Event{Type: "peer-left", Reason: "disconnect"})
 	}
 }
 
