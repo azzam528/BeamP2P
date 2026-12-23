@@ -264,6 +264,29 @@ export class WebRtcSession {
   }
 
   /**
+   * Mengembalikan SDP lokal dan remote hasil negosiasi untuk perhitungan
+   * kode verifikasi DTLS pada Phase 6B.
+   */
+  getNegotiatedSdps(): {
+    readonly localSdp: string | null;
+    readonly remoteSdp: string | null;
+  } {
+    const pc = this.peerConnection;
+    return {
+      localSdp: pc?.localDescription?.sdp ?? null,
+      remoteSdp: pc?.remoteDescription?.sdp ?? null,
+    };
+  }
+
+  /**
+   * Mengembalikan batas ukuran pesan SCTP hasil negosiasi bila tersedia.
+   */
+  getSctpMaxMessageSize(): number | null {
+    const maxMessageSize = this.peerConnection?.sctp?.maxMessageSize;
+    return typeof maxMessageSize === 'number' ? maxMessageSize : null;
+  }
+
+  /**
    * Memulai negosiasi WebRTC tepat satu kali setelah `joined` diterima dari server signaling.
    * Sender akan langsung membuat DataChannel dan mengirim Offer; Receiver menunggu Offer.
    */
@@ -476,7 +499,20 @@ export class WebRtcSession {
         return;
       }
 
-      if (incoming.label !== DATA_CHANNEL_LABEL || incoming.ordered !== true) {
+      const extended = incoming as RTCDataChannel & {
+        readonly negotiated?: boolean;
+        readonly maxRetransmits?: number | null;
+        readonly maxPacketLifeTime?: number | null;
+      };
+      if (
+        incoming.label !== DATA_CHANNEL_LABEL ||
+        incoming.ordered !== true ||
+        extended.negotiated === true ||
+        (extended.maxRetransmits !== undefined &&
+          extended.maxRetransmits !== null) ||
+        (extended.maxPacketLifeTime !== undefined &&
+          extended.maxPacketLifeTime !== null)
+      ) {
         this.safeCloseChannel(incoming);
         this.fail('PROTOCOL_ERROR');
         return;
@@ -507,8 +543,8 @@ export class WebRtcSession {
       const maxMessageSize = pc.sctp?.maxMessageSize;
       if (
         typeof maxMessageSize === 'number' &&
-        maxMessageSize > 0 &&
-        maxMessageSize < CHUNK_SIZE_BYTES
+        (Number.isNaN(maxMessageSize) ||
+          (maxMessageSize !== Infinity && maxMessageSize < CHUNK_SIZE_BYTES))
       ) {
         this.fail('UNSUPPORTED_CHANNEL');
         return;

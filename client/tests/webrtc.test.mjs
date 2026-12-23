@@ -68,10 +68,14 @@ function createFakeDataChannel(label = DATA_CHANNEL_LABEL, ordered = true) {
     binaryType: 'blob',
     readyState: 'connecting',
     closed: false,
+    sent: [],
     onopen: null,
     onclose: null,
     onerror: null,
     onmessage: null,
+    send(data) {
+      this.sent.push(data);
+    },
     open() {
       this.readyState = 'open';
       this.onopen?.();

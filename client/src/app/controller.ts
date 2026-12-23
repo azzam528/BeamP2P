@@ -54,7 +54,12 @@ export class BeamAppController {
           { stunUrl: env.stunUrl },
         );
     window.addEventListener('pagehide', () => {
-      if (this.state.phase === 'waiting' || this.state.phase === 'connecting') {
+      if (
+        this.state.phase === 'waiting' ||
+        this.state.phase === 'connecting' ||
+        this.state.phase === 'handshaking' ||
+        this.state.phase === 'waiting_approval'
+      ) {
         this.driver.cancel();
       } else {
         this.driver.stop();
@@ -229,18 +234,38 @@ export class BeamAppController {
             }
           },
           onApproveVerification: () => {
+            if (driver instanceof RoomDriver) {
+              driver.confirmVerification();
+              return;
+            }
             const file = state.selectedFile ?? MOCK_SAMPLE_FILES.photo;
-            if (driver instanceof MockSessionDriver) driver.senderApproveVerification(file);
+            driver.senderApproveVerification(file);
           },
           onRejectVerification: () => {
-            if (driver instanceof MockSessionDriver) driver.verificationMismatch();
+            if (driver instanceof RoomDriver) {
+              driver.rejectVerification();
+              return;
+            }
+            driver.verificationMismatch();
           },
           onAcceptFile: () => {
+            if (driver instanceof RoomDriver) {
+              driver.acceptFile();
+              return;
+            }
             const file = state.offeredFile ?? MOCK_SAMPLE_FILES.pdf;
-            if (driver instanceof MockSessionDriver) driver.receiverAccept(file);
+            driver.receiverAccept(file);
           },
           onDeclineFile: () => {
-            if (driver instanceof MockSessionDriver) driver.receiverDecline();
+            if (driver instanceof RoomDriver) {
+              driver.declineFile();
+              return;
+            }
+            driver.receiverDecline();
+          },
+          onCloseAccepted: () => {
+            this.driver.stop();
+            this.dispatch({ type: 'RESET', keepRole: true, keepFile: false });
           },
         });
         // Kompatibilitas sementara sampai view menghormati state.isMockMode.
@@ -350,7 +375,7 @@ export class BeamAppController {
       el('p', {
         text: state.isMockMode
           ? 'BeamP2P · Simulasi lokal'
-          : 'BeamP2P · WebSocket v1 · Negosiasi WebRTC',
+          : 'BeamP2P · WebSocket v1 · WebRTC Verifikasi',
       }),
     );
 
