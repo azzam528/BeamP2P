@@ -31,6 +31,8 @@ import { WebSocketSignalingClient } from '../transport/signaling.ts';
 import { RoomDriver } from './roomDriver.ts';
 
 export class BeamAppController {
+  // File asli tetap lokal. Reducer dan UI hanya memerlukan ringkasan.
+  private sourceFile: File | null = null;
   private readonly root: HTMLElement;
   private readonly profile: DeviceProfile;
   private readonly liveRegion: HTMLElement;
@@ -51,14 +53,23 @@ export class BeamAppController {
           () => this.state,
           () => new WebSocketSignalingClient(env.wsUrl),
           undefined,
-          { stunUrl: env.stunUrl },
+          { stunUrl: env.stunUrl, getFile: () => this.sourceFile },
         );
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && this.driver instanceof RoomDriver) this.driver.checkTransfer();
+    });
     window.addEventListener('pagehide', () => {
+      if (this.state.receivedFile && !this.state.isMockMode) {
+        this.driver.stop();
+        this.dispatch({ type: 'RESET' });
+        return;
+      }
       if (
         this.state.phase === 'waiting' ||
         this.state.phase === 'connecting' ||
         this.state.phase === 'handshaking' ||
-        this.state.phase === 'waiting_approval'
+        this.state.phase === 'waiting_approval' ||
+        this.state.phase === 'transferring'
       ) {
         this.driver.cancel();
       } else {
@@ -88,6 +99,8 @@ export class BeamAppController {
   private dispatch(action: SessionAction): void {
     const prev = this.state;
     this.state = sessionReducer(prev, action);
+    if (!this.state.selectedFile) this.sourceFile = null;
+    if (action.type === 'RESET') releaseDownload(prev.receivedFile);
 
     // Perbarui pengumuman aksesibilitas jika berubah.
     if (this.state.announcement !== prev.announcement) {
@@ -152,6 +165,7 @@ export class BeamAppController {
       return;
     }
 
+    if (!this.state.isMockMode) this.sourceFile = file;
     this.dispatch({
       type: 'SET_SELECTED_FILE',
       file: {
@@ -390,4 +404,9 @@ export class BeamAppController {
 
     this.root.appendChild(shell);
   }
+}
+
+/** URL tetap hidup setelah klik Simpan dan setelah koneksi ditutup. */
+export function releaseDownload(file: SessionState['receivedFile']): void {
+  if (file?.downloadUrl && !file.isMock) URL.revokeObjectURL(file.downloadUrl);
 }

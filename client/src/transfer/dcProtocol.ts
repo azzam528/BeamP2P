@@ -319,6 +319,16 @@ export const createDcMessage = {
     mime: sanitizeMimeType(mime),
     chunkSize: 16384,
   }),
+  progress: (bytes: number): DcProgressMessage => ({
+    v: PROTOCOL_VERSION, type: 'progress', bytes,
+  }),
+  fin: (bytes: number, chunks: number): DcFinMessage => ({
+    v: PROTOCOL_VERSION, type: 'fin', bytes, chunks,
+  }),
+  complete: (bytes: number, chunks: number): DcCompleteMessage => ({
+    v: PROTOCOL_VERSION, type: 'complete', bytes, chunks,
+  }),
+  ack: (): DcAckMessage => ({ v: PROTOCOL_VERSION, type: 'ack' }),
   accept: (): DcAcceptMessage => ({
     v: PROTOCOL_VERSION,
     type: 'accept',
@@ -339,3 +349,14 @@ export const createDcMessage = {
     code,
   }),
 };
+
+/** Jangan memicu balasan berulang sekalipun kode error lawan tidak dikenal. */
+export function isInvalidErrorFrame(raw: string): boolean {
+  if (raw.length > MAX_CONTROL_MESSAGE_BYTES) return false;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return isPlainRecord(parsed) && parsed['type'] === 'error';
+  } catch {
+    return false;
+  }
+}
