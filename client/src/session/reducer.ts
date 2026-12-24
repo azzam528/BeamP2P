@@ -252,7 +252,7 @@ export function sessionReducer(
         approvalDecisionLocked: true,
         approvalAccepted: true,
         announcement:
-          'File diterima untuk ditransfer. File telah disetujui. Transfer file akan tersedia pada fase berikutnya.',
+          'File telah disetujui.',
       };
 
     case 'ENTER_TRANSFERRING':

@@ -10,12 +10,13 @@ import { browserClock, TimerBag, type MonotonicClock } from '../session/timers.t
 import type { FileSummary, SessionOutcomeCode } from '../session/types.ts';
 import {
   createDcMessage,
+  isInvalidErrorFrame,
   parseDcControlMessage,
-  serializeDcMessage,
   type DcControlMessage,
   type DcErrorCode,
 } from '../transfer/dcProtocol.ts';
 import { sanitizeFilename, sanitizeMimeType } from '../transfer/metadata.ts';
+import { ChannelWriter } from '../transfer/writer.ts';
 import { computeVerificationCode } from './verification.ts';
 import type { SignalingRole } from './wsProtocol.ts';
 
@@ -52,7 +53,8 @@ export interface PeerHandshakeCallbacks {
   /** Dipanggil pada receiver setelah pesan `meta` valid diterima dari DataChannel. */
   readonly onMetadataReceived: (offeredFile: FileSummary) => void;
   /** Dipanggil pada kedua peer setelah keputusan `accept` sah terkirim atau diterima. */
-  readonly onAccepted: () => void;
+  readonly onAccepted: (writer: ChannelWriter) => void;
+  readonly onTransferData?: (data: unknown) => void;
   /** Dipanggil saat sesi dihentikan oleh pembatalan, penolakan, atau ketidakcocokan kode. */
   readonly onCancelled: (
     code: 'USER_CANCELLED' | 'USER_DECLINED' | 'VERIFICATION_MISMATCH',
@@ -185,6 +187,7 @@ function mapDcErrorToOutcome(code: DcErrorCode): SessionOutcomeCode {
  */
 export class PeerHandshakeSession {
   private readonly role: SignalingRole;
+  private readonly writer: ChannelWriter;
   private readonly channel: RTCDataChannel;
   private readonly localMaxBytes: number;
   private readonly selectedFile: FileSummary | null;
@@ -208,6 +211,7 @@ export class PeerHandshakeSession {
   constructor(options: PeerHandshakeOptions) {
     this.role = options.role;
     this.channel = options.channel;
+    this.writer = new ChannelWriter(options.channel);
     this.localMaxBytes = Math.min(MAX_SENDER_BYTES, Math.max(0, options.localMaxBytes));
     this.selectedFile = options.selectedFile;
     this.getNegotiatedSdps = options.getNegotiatedSdps;
@@ -263,6 +267,11 @@ export class PeerHandshakeSession {
     const token = this.sessionToken;
     this.channel.onmessage = (event) => {
       if (!this.isActive(token)) {
+        return;
+      }
+      // Hanya satu pemilik onmessage, termasuk setelah persetujuan.
+      if (this.stage === 'approved' && this.callbacks.onTransferData) {
+        this.callbacks.onTransferData(event.data);
         return;
       }
       this.handleIncomingData(event.data, token);
@@ -380,8 +389,7 @@ export class PeerHandshakeSession {
       return;
     }
 
-    // Phase 6B berhenti tepat di sini: belum ada pembacaan atau pengiriman byte file.
-    this.callbacks.onAccepted();
+    this.callbacks.onAccepted(this.writer);
   }
 
   /**
@@ -437,8 +445,8 @@ export class PeerHandshakeSession {
   }
 
   /**
-   * Menangani seluruh frame masuk dari `channel.onmessage`.
-   * Pada Phase 6B, semua frame biner langsung ditolak dengan `PROTOCOL_ERROR`.
+   * Menolak frame biner selama handshake. Setelah persetujuan, router
+   * meneruskannya ke mesin transfer jika tersedia.
    */
   private handleIncomingData(data: unknown, token: number): void {
     if (typeof data !== 'string') {
@@ -448,6 +456,7 @@ export class PeerHandshakeSession {
 
     const message = parseDcControlMessage(data);
     if (!message) {
+      if (isInvalidErrorFrame(data)) return this.failWithoutSendingError('PROTOCOL_ERROR');
       this.sendErrorAndFail('PROTOCOL_ERROR', 'PROTOCOL_ERROR');
       return;
     }
@@ -637,8 +646,7 @@ export class PeerHandshakeSession {
       this.hasDecidedApproval = true;
       this.timers.clearAll();
       this.stage = 'approved';
-      // Phase 6B tidak mengirim chunk file setelah accept.
-      this.callbacks.onAccepted();
+      this.callbacks.onAccepted(this.writer);
       return;
     }
 
@@ -654,13 +662,7 @@ export class PeerHandshakeSession {
 
   /** Mengirim pesan kontrol JSON dengan validasi ukuran 4 KiB UTF-8. */
   private safeSend(message: DcControlMessage): boolean {
-    try {
-      const encoded = serializeDcMessage(message);
-      this.channel.send(encoded);
-      return true;
-    } catch {
-      return false;
-    }
+    return this.writer.send(message);
   }
 
   private sendErrorAndFail(

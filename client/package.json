@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "node --test tests/room.test.mjs tests/webrtc.test.mjs tests/phase6.test.mjs"
+    "test": "node --test tests/room.test.mjs tests/webrtc.test.mjs tests/phase6.test.mjs tests/transfer.test.mjs"
   },
   "dependencies": {
     "qrcode": "^1.5.4"

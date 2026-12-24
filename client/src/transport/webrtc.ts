@@ -37,6 +37,7 @@ export type PeerConnectionFactory = (
 
 /** Callback untuk menghubungkan WebRtcSession ke RoomDriver dan WebSocket. */
 export interface WebRtcCallbacks {
+  readonly onIceDisconnected?: (disconnected: boolean) => void;
   /** Dipanggil ketika tahap koneksi WebRTC berubah. */
   readonly onStageChange: (stage: WebRtcStage) => void;
   /**
@@ -467,7 +468,11 @@ export class WebRtcSession {
       if (!this.isActive(token)) {
         return;
       }
-      if (pc.iceConnectionState === 'failed') {
+      if (pc.iceConnectionState === 'disconnected') {
+        this.callbacks.onIceDisconnected?.(true);
+      } else if (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed') {
+        this.callbacks.onIceDisconnected?.(false);
+      } else if (pc.iceConnectionState === 'failed') {
         this.fail('CONNECTION_FAILED');
       } else if (pc.iceConnectionState === 'closed') {
         this.fail(this.isChannelOpen ? 'PEER_DISCONNECTED' : 'CONNECTION_FAILED');

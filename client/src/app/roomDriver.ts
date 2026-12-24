@@ -1,5 +1,6 @@
 import { DEFAULT_STUN_URL } from '../config/env.ts';
 import {
+  ACK_TIMEOUT_MS,
   MAX_SENDER_BYTES,
   ROOM_CODE_PATTERN,
   WS_CLOSE_CODE,
@@ -11,6 +12,7 @@ import type {
   SessionState,
 } from '../session/types.ts';
 import { PeerHandshakeSession } from '../transport/handshake.ts';
+import { FileTransfer } from '../transfer/engine.ts';
 import type { SignalingClient } from '../transport/signaling.ts';
 import {
   WebRtcSession,
@@ -24,6 +26,7 @@ const REQUEST_TIMEOUT_MS = 10_000;
 
 /** Opsi tambahan opsional untuk mengonfigurasi negosiasi WebRTC di dalam RoomDriver. */
 export interface RoomDriverOptions {
+  readonly getFile?: () => File | null;
   /** URL server STUN dari konfigurasi environment (`VITE_STUN_URL`). */
   readonly stunUrl?: string;
   /** Factory `RTCPeerConnection` opsional untuk pengujian otomatis di Node.js. */
@@ -56,6 +59,9 @@ function closeOutcome(code: number): SessionOutcomeCode {
  * tidak akan menjatuhkan koneksi P2P yang sehat.
  */
 export class RoomDriver {
+  private transfer: FileTransfer | null = null;
+  private disconnected = false;
+
   private readonly dispatch: (action: SessionAction) => void;
   private readonly state: () => SessionState;
   private readonly makeClient: () => SignalingClient;
@@ -342,6 +348,7 @@ export class RoomDriver {
           this.dispatch({ type: 'UPDATE_CONNECTION_STAGE', stage });
         },
         onSignal: (signalMessage) => {
+          if (this.signalingReadySent) return;
           const client = this.active;
           if (!isWebRtcCurrent() || !client) {
             throw new Error('Koneksi signaling tidak aktif.');
@@ -353,6 +360,11 @@ export class RoomDriver {
           this.dataChannel = channel;
           this.options.onChannelOpen?.(channel);
           this.startHandshake(role, channel, session, isWebRtcCurrent);
+        },
+        onIceDisconnected: (disconnected) => {
+          if (!isWebRtcCurrent()) return;
+          this.disconnected = disconnected;
+          this.transfer?.setDisconnected(disconnected);
         },
         onChannelClose: () => {
           if (!isWebRtcCurrent()) return;
@@ -428,9 +440,41 @@ export class RoomDriver {
           if (!isHandshakeCurrent()) return;
           this.dispatch({ type: 'ENTER_WAITING_APPROVAL', offeredFile });
         },
-        onAccepted: () => {
+        onTransferData: (data) => {
+          if (isHandshakeCurrent()) this.transfer?.receive(data);
+        },
+        onAccepted: (writer) => {
           if (!isHandshakeCurrent()) return;
+          const { offeredFile, effectiveMaxBytes } = this.state();
+          if (!offeredFile || effectiveMaxBytes === null) return this.fail('PROTOCOL_ERROR');
           this.dispatch({ type: 'APPROVAL_ACCEPTED' });
+          this.dispatch({ type: 'ENTER_TRANSFERRING', totalBytes: offeredFile.size });
+          this.transfer = new FileTransfer({
+            role,
+            metadata: offeredFile,
+            maxBytes: effectiveMaxBytes,
+            file: role === 'sender' ? this.options.getFile?.() ?? null : null,
+            writer,
+            clock: this.clock,
+            isCurrent: isHandshakeCurrent,
+            onMetrics: (metrics) => this.dispatch({ type: 'UPDATE_TRANSFER', metrics }),
+            onCompleted: (receivedFile) => this.dispatch({ type: 'ENTER_COMPLETED', receivedFile }),
+            onClose: () => {
+              if (role === 'receiver') return this.stop();
+              // Beri SCTP kesempatan mengirim ack sebelum menutup peer connection.
+              this.closeSignalingOnly();
+              this.timers.after(ACK_TIMEOUT_MS, () => {
+                if (isHandshakeCurrent()) this.stop();
+              });
+              channel.close();
+            },
+            onFailure: (code) => {
+              if (code !== 'USER_CANCELLED') return this.fail(code);
+              this.stop();
+              this.dispatch({ type: 'ENTER_CANCELLED', code, message: describeOutcome(code) });
+            },
+          });
+          this.transfer.start(this.disconnected);
         },
         onCancelled: (code, message) => {
           if (!isHandshakeCurrent()) return;
@@ -488,8 +532,15 @@ export class RoomDriver {
     client?.close();
   }
 
+  /** Periksa deadline segera setelah tab kembali aktif. */
+  checkTransfer(): void {
+    this.transfer?.checkActive();
+  }
+
   private fail(code: SessionOutcomeCode, message?: string): void {
     this.stop();
+    // Koneksi dapat tertutup setelah Blob siap tetapi sebelum ack tiba.
+    if (this.state().phase === 'completed') return;
     this.dispatch({
       type: 'ENTER_ERROR',
       code,
@@ -498,6 +549,7 @@ export class RoomDriver {
   }
 
   cancel(): void {
+    if (this.transfer) return this.transfer.cancel();
     if (!this.active && !this.webrtc && !this.handshake) {
       return;
     }
@@ -515,6 +567,9 @@ export class RoomDriver {
   }
 
   stop(): void {
+    this.transfer?.stop();
+    this.transfer = null;
+    this.disconnected = false;
     const client = this.active;
     const webrtc = this.webrtc;
     const handshake = this.handshake;

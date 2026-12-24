@@ -55,10 +55,14 @@ function makeSessionFallbackSdp(fingerprint) {
   ].join('\r\n');
 }
 
-async function flushAsync() {
-  // Web Crypto `subtle.digest` berjalan di threadpool libuv pada Node.js,
-  // sehingga memerlukan beberapa tick event loop agar Promise-nya pasti selesai.
-  await new Promise((resolve) => setTimeout(resolve, 15));
+async function flushAsync(ready = () => true) {
+  // Tunggu hasil Web Crypto secara eksplisit jika pengujian memerlukan fingerprint.
+  const deadline = performance.now() + 3000;
+  do {
+    await new Promise(resolve => setImmediate(resolve));
+    if (ready()) return;
+  } while (performance.now() < deadline);
+  assert.fail('Callback asinkron belum selesai');
 }
 
 function createFakeClock() {
@@ -160,9 +164,7 @@ function createHandshakeHarness(options = {}) {
     sctpMaxMessageSize:
       options.sctpMaxMessageSize !== undefined ? options.sctpMaxMessageSize : 65536,
     clock: fakeClock.clock,
-    ...(options.calculateVerificationCode
-      ? { calculateVerificationCode: options.calculateVerificationCode }
-      : {}),
+    calculateVerificationCode: options.calculateVerificationCode ?? computeVerificationCode,
     callbacks: {
       onHelloComplete: (maxBytes) => events.helloComplete.push(maxBytes),
       onVerificationReady: (code, maxBytes) =>
@@ -244,7 +246,7 @@ test('pertukaran hello sukses menghitung batas efektif dan kode verifikasi ident
 
   receiver.channel.deliver(sender.channel.sent[0]);
   sender.channel.deliver(receiver.channel.sent[0]);
-  await flushAsync();
+  await flushAsync(() => sender.events.verificationReady.length && receiver.events.verificationReady.length);
 
   assert.deepEqual(sender.events.helloComplete, [MAX_RECEIVER_MOBILE_BYTES]);
   assert.deepEqual(receiver.events.helloComplete, [MAX_RECEIVER_MOBILE_BYTES]);
@@ -320,7 +322,7 @@ test('hello menolak peran sama, format tidak valid, pesan >4 KiB, duplikasi, dan
     role: 'receiver',
     maxBytes: MAX_RECEIVER_MOBILE_BYTES,
   });
-  await flushAsync();
+  await flushAsync(() => dup.events.verificationReady.length);
   dup.channel.deliverJson({
     v: 1,
     type: 'hello',
@@ -361,7 +363,7 @@ test('batas ukuran file efektif: tepat di batas diterima, +1 byte ditolak TOO_LA
     role: 'receiver',
     maxBytes: MAX_RECEIVER_MOBILE_BYTES,
   });
-  await flushAsync();
+  await flushAsync(() => exact.events.verificationReady.length);
   assert.equal(exact.events.errors.length, 0);
   assert.equal(exact.session.getEffectiveMaxBytes(), MAX_RECEIVER_MOBILE_BYTES);
 
@@ -402,7 +404,7 @@ test('batas ukuran file efektif: tepat di batas diterima, +1 byte ditolak TOO_LA
     role: 'receiver',
     maxBytes: MAX_RECEIVER_DESKTOP_BYTES,
   });
-  await flushAsync();
+  await flushAsync(() => empty.events.verificationReady.length);
   empty.session.confirmVerification();
   assert.deepEqual(empty.sentJson().at(-1), {
     v: 1,
@@ -600,7 +602,7 @@ test('tidak ada metadata sebelum konfirmasi, verifikasi tidak cocok membatalkan 
     role: 'receiver',
     maxBytes: MAX_RECEIVER_DESKTOP_BYTES,
   });
-  await flushAsync();
+  await flushAsync(() => sender.events.verificationReady.length);
 
   assert.equal(sender.sentJson().some((m) => m.type === 'meta'), false);
 
@@ -625,7 +627,7 @@ test('alur accept, decline, duplikasi keputusan, biner tak terduga, dan timeout 
   receiver.session.start();
   receiver.channel.deliver(sender.channel.sent[0]);
   sender.channel.deliver(receiver.channel.sent[0]);
-  await flushAsync();
+  await flushAsync(() => sender.events.verificationReady.length && receiver.events.verificationReady.length);
 
   sender.session.confirmVerification();
   const metaFrame = sender.channel.sent.at(-1);
@@ -658,7 +660,7 @@ test('alur accept, decline, duplikasi keputusan, biner tak terduga, dan timeout 
   r2.session.start();
   r2.channel.deliver(s2.channel.sent[0]);
   s2.channel.deliver(r2.channel.sent[0]);
-  await flushAsync();
+  await flushAsync(() => s2.events.verificationReady.length && r2.events.verificationReady.length);
   s2.session.confirmVerification();
   r2.channel.deliver(s2.channel.sent.at(-1));
   r2.session.declineFile();
@@ -680,7 +682,7 @@ test('alur accept, decline, duplikasi keputusan, biner tak terduga, dan timeout 
     role: 'receiver',
     maxBytes: MAX_RECEIVER_DESKTOP_BYTES,
   });
-  await flushAsync();
+  await flushAsync(() => vTimeout.events.verificationReady.length);
   vTimeout.fakeClock.advance(VERIFY_TIMEOUT_MS - 1);
   assert.equal(vTimeout.events.errors.length, 0);
   vTimeout.fakeClock.advance(1);
@@ -696,7 +698,7 @@ test('alur accept, decline, duplikasi keputusan, biner tak terduga, dan timeout 
     role: 'sender',
     maxBytes: MAX_SENDER_BYTES,
   });
-  await flushAsync();
+  await flushAsync(() => aTimeout.events.verificationReady.length);
   aTimeout.channel.deliverJson({
     v: 1,
     type: 'meta',
@@ -786,6 +788,7 @@ test('integrasi RoomDriver: ready/detached, survival DataChannel setelah WS tutu
       () => new WebSocketSignalingClient('ws://test/ws'),
       fakeClock.clock,
       {
+        getFile: () => new File([new Uint8Array(20_000)], 'laporan.pdf'),
         createPeerConnection: (config) => {
           const pc = {
             config,
@@ -879,7 +882,7 @@ test('integrasi RoomDriver: ready/detached, survival DataChannel setelah WS tutu
   // Tukar hello.
   rChannel.deliver(sChannel.sent[0]);
   sChannel.deliver(rChannel.sent[0]);
-  await flushAsync();
+  await flushAsync(() => sender.state.verificationCode && receiver.state.verificationCode);
 
   // Setelah hello valid, kedua peer wajib mengirim `ready`.
   assert.equal(sWs.sent.filter((m) => m.type === 'ready').length, 1);
@@ -911,9 +914,9 @@ test('integrasi RoomDriver: ready/detached, survival DataChannel setelah WS tutu
   sChannel.deliver(rChannel.sent.at(-1));
   assert.equal(sender.state.approvalAccepted, true);
   assert.equal(receiver.state.approvalAccepted, true);
-  // Tidak boleh masuk state transferring/completed palsu pada Phase 6B.
-  assert.equal(sender.state.phase, 'waiting_approval');
-  assert.equal(receiver.state.phase, 'waiting_approval');
+  // Persetujuan memulai transfer, tetapi belum membuktikan penyelesaian.
+  assert.equal(sender.state.phase, 'transferring');
+  assert.equal(receiver.state.phase, 'transferring');
 
   // Tutup sesi & retry dengan objek baru.
   sender.driver.cancel();
@@ -1039,7 +1042,7 @@ test('penutupan WebSocket mendadak dan peer-left setelah hello tidak menjatuhkan
     role: 'receiver',
     maxBytes: MAX_RECEIVER_DESKTOP_BYTES,
   });
-  await flushAsync();
+  await flushAsync(() => state.verificationCode);
 
   // Simulasikan peer-left lalu close abnormal (1006) dari server signaling setelah hello.
   ws.receive({ v: 1, type: 'peer-left', reason: 'timeout' });

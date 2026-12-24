@@ -1,4 +1,4 @@
-import { KIB, MB_DECIMAL, MIB } from '../config/protocol.ts';
+import { KIB, MB_DECIMAL, MIB, RATE_WINDOW_MS } from '../config/protocol.ts';
 
 /**
  * Format ukuran file memakai satuan biner eksplisit (PRD bagian 3.1):
@@ -75,4 +75,22 @@ export function computeDisplayPercent(
   if (totalBytes <= 0) return 0;
   const raw = Math.floor((100 * bytesTransferred) / totalBytes);
   return Math.max(0, Math.min(99, raw));
+}
+
+/** Sampel kumulatif memakai waktu aktual karena timer tab bisa terlambat. */
+export class TransferRate {
+  private readonly samples: { time: number; bytes: number }[] = [];
+
+  sample(time: number, bytes: number, total: number, waiting: boolean) {
+    this.samples.push({ time, bytes });
+    while (this.samples[0] && time - this.samples[0].time > RATE_WINDOW_MS) {
+      this.samples.shift();
+    }
+    const first = this.samples[0];
+    const elapsed = first ? time - first.time : 0;
+    const rate = first && elapsed > 0 ? (bytes - first.bytes) * 1000 / elapsed : 0;
+    const bytesPerSecond = Number.isFinite(rate) && rate > 0 ? rate : null;
+    const eta = bytesPerSecond && !waiting ? Math.ceil((total - bytes) / bytesPerSecond) : null;
+    return { bytesPerSecond, etaSeconds: Number.isFinite(eta) ? eta : null };
+  }
 }
