@@ -1,16 +1,17 @@
 import { ROOM_CODE_PATTERN } from '../../config/protocol.ts';
 import type { SessionState } from '../../session/types.ts';
 import {
-  computeDisplayPercent,
   formatBinarySize,
   formatCountdown,
-  formatEta,
-  formatSpeedMb,
 } from '../../transfer/metrics.ts';
 import { createQrCodeElement } from '../components/qrCode.ts';
 import { el } from '../dom.ts';
 import { icons } from '../icons.ts';
 import { copyWithFallback } from '../utils/clipboard.ts';
+import {
+  createTransferringView,
+  resetTransferUiContinuity,
+} from './transferView.ts';
 
 export interface ActiveViewCallbacks {
   readonly onCancel: () => void;
@@ -857,146 +858,15 @@ function createWaitingApprovalView(
   );
 }
 
-function createTransferringView(
-  state: SessionState,
-  callbacks: ActiveViewCallbacks,
-): HTMLElement {
-  const file = state.offeredFile ?? state.selectedFile;
-  const metrics = state.transfer ?? {
-    bytesTransferred: 0,
-    totalBytes: file?.size ?? 0,
-    bytesPerSecond: null,
-    etaSeconds: null,
-    awaitingConfirmation: false,
-    reconnecting: false,
-  };
-  const percent = computeDisplayPercent(
-    metrics.bytesTransferred,
-    metrics.totalBytes,
-    false,
-  );
-  const heading = metrics.awaitingConfirmation
-    ? 'Menunggu konfirmasi'
-    : state.role === 'sender'
-      ? 'Mengirim file'
-      : 'Menerima file';
-
-  const statusPill = metrics.reconnecting
-    ? el(
-        'span',
-        {
-          className:
-            'inline-flex items-center gap-1.5 rounded-full bg-warning-soft px-2.5 py-1 text-[11px] font-medium text-warning',
-        },
-        el('span', { className: 'h-1.5 w-1.5 rounded-full bg-warning' }),
-        el('span', { text: 'Menghubungkan kembali' }),
-      )
-    : null;
-
-  return el(
-    'div',
-    { className: 'animate-view-enter space-y-5' },
-    el(
-      'div',
-      { className: 'flex items-start justify-between gap-3' },
-      el(
-        'div',
-        { className: 'min-w-0 space-y-1' },
-        el('h1', {
-          className: 'text-[22px] font-semibold tracking-tight text-ink',
-          text: heading,
-        }),
-        file
-          ? el('p', {
-              className: 'truncate text-sm text-ink-muted',
-              text: file.name,
-              attrs: { title: file.name },
-            })
-          : null,
-      ),
-      el('span', {
-        className: 'shrink-0 font-mono text-2xl font-bold text-ink tabular-nums',
-        text: `${percent}%`,
-      }),
-    ),
-    statusPill,
-    el(
-      'div',
-      { className: 'space-y-2' },
-      el(
-        'div',
-        {
-          className: 'h-2.5 w-full overflow-hidden rounded-full bg-surface-subtle',
-          attrs: {
-            role: 'progressbar',
-            'aria-valuemin': 0,
-            'aria-valuemax': 100,
-            'aria-valuenow': percent,
-            'aria-label': `Progres transfer ${percent} persen`,
-          },
-        },
-        el('div', {
-          className:
-            'h-full rounded-full bg-accent transition-[width] duration-300 ease-out',
-          attrs: { style: `width: ${percent}%` },
-        }),
-      ),
-      el(
-        'div',
-        { className: 'flex items-center justify-between text-xs text-ink-muted tabular-nums' },
-        el('span', {
-          text: `${formatBinarySize(metrics.bytesTransferred)} dari ${formatBinarySize(metrics.totalBytes)}`,
-        }),
-        metrics.awaitingConfirmation
-          ? el('span', { text: 'Memverifikasi penerima...' })
-          : null,
-      ),
-    ),
-    el(
-      'div',
-      { className: 'grid grid-cols-2 gap-3' },
-      el(
-        'div',
-        { className: 'rounded-xl border border-line bg-surface-subtle/50 px-3.5 py-2.5' },
-        el('p', {
-          className: 'text-[11px] font-medium text-ink-subtle',
-          text: 'Kecepatan',
-        }),
-        el('p', {
-          className: 'mt-0.5 font-mono text-sm font-semibold text-ink tabular-nums',
-          text: formatSpeedMb(metrics.bytesPerSecond),
-        }),
-      ),
-      el(
-        'div',
-        { className: 'rounded-xl border border-line bg-surface-subtle/50 px-3.5 py-2.5' },
-        el('p', {
-          className: 'text-[11px] font-medium text-ink-subtle',
-          text: 'Estimasi sisa',
-        }),
-        el('p', {
-          className: 'mt-0.5 font-mono text-sm font-semibold text-ink tabular-nums',
-          text: metrics.awaitingConfirmation
-            ? '—'
-            : formatEta(metrics.etaSeconds),
-        }),
-      ),
-    ),
-    el(
-      'p',
-      {
-        className: 'text-center text-xs text-ink-subtle',
-        text: 'Biarkan tab ini tetap aktif selama proses transfer berlangsung.',
-      },
-    ),
-    createCancelButton(callbacks.onCancel, 'Batalkan transfer'),
-  );
-}
-
 export function createActiveView(
   state: SessionState,
   callbacks: ActiveViewCallbacks,
 ): HTMLElement {
+  // Bersihkan pelacak kontinuitas layar transfer ketika tidak sedang di fase `transferring`.
+  if (state.phase !== 'transferring') {
+    resetTransferUiContinuity();
+  }
+
   switch (state.phase) {
     case 'waiting':
       return createWaitingView(state, callbacks);
