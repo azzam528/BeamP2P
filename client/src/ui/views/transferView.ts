@@ -191,10 +191,10 @@ function renderStatusBanner(
         { className: 'min-w-0 space-y-0.5' },
         el('p', {
           className: 'font-semibold',
-          text: 'Menghubungkan kembali...',
+          text: 'Koneksi sedang terganggu sementara',
         }),
         el('p', {
-          text: 'Progres saat ini tetap dipertahankan. Biarkan tab tetap terbuka hingga sambungan pulih.',
+          text: 'Menunggu sambungan langsung pulih. Progres tetap dipertahankan—biarkan tab ini aktif. Jika tidak pulih, sesi akan dihentikan aman agar Anda bisa memulai ulang.',
         }),
       ),
     );
@@ -340,9 +340,11 @@ function renderProgressSection(
 
   let rightHintText: string | null = null;
   if (metrics.awaitingConfirmation) {
-    rightHintText = 'Menunggu konfirmasi...';
+    rightHintText = 'Menunggu konfirmasi penerima...';
   } else if (metrics.reconnecting) {
-    rightHintText = 'Progres dijeda';
+    rightHintText = 'Progres dijeda sementara';
+  } else if (metrics.isMetricsPending) {
+    rightHintText = 'Menyiapkan transfer...';
   } else if (metrics.isZeroByteFile) {
     rightHintText = 'File kosong (0 B)';
   }
@@ -352,7 +354,7 @@ function renderProgressSection(
     { className: 'space-y-2.5' },
     el(
       'div',
-      { className: 'flex items-baseline justify-between gap-3' },
+      { className: 'flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1' },
       el('span', {
         className: 'min-w-0 text-sm font-medium text-ink tabular-nums',
         text: metrics.sizeProgressText,
@@ -392,6 +394,41 @@ function renderProgressSection(
   );
 }
 
+function renderMetricTile(
+  label: string,
+  value: string,
+  caption: string | null,
+  dataAttr: string,
+): HTMLElement {
+  return el(
+    'div',
+    {
+      className:
+        'min-w-0 rounded-xl border border-line bg-surface-subtle/50 px-3.5 py-2.5',
+    },
+    el('p', {
+      className: 'text-[11px] font-medium text-ink-subtle',
+      text: label,
+    }),
+    el('p', {
+      className:
+        'mt-0.5 break-words font-mono text-[13px] leading-snug font-semibold text-ink tabular-nums sm:text-sm',
+      text: value,
+      attrs: {
+        [dataAttr]: 'true',
+        title: caption ? `${value} (${caption})` : value,
+      },
+    }),
+    caption
+      ? el('p', {
+          className: 'mt-0.5 text-[11px] leading-snug text-ink-subtle',
+          text: caption,
+          attrs: { [`${dataAttr}-caption`]: 'true' },
+        })
+      : null,
+  );
+}
+
 /**
  * Menampilkan kartu kecepatan dan estimasi sisa waktu dengan lebar stabil
  * (`tabular-nums`) agar angka tidak bergeser/bergetar saat berubah.
@@ -399,46 +436,18 @@ function renderProgressSection(
 function renderTelemetryGrid(metrics: NormalizedTransferDisplay): HTMLElement {
   return el(
     'div',
-    { className: 'grid grid-cols-2 gap-3' },
-    el(
-      'div',
-      {
-        className:
-          'min-w-0 rounded-xl border border-line bg-surface-subtle/50 px-3.5 py-2.5',
-      },
-      el('p', {
-        className: 'text-[11px] font-medium text-ink-subtle',
-        text: 'Kecepatan',
-      }),
-      el('p', {
-        className:
-          'mt-0.5 truncate font-mono text-sm font-semibold text-ink tabular-nums',
-        text: metrics.speedText,
-        attrs: {
-          'data-transfer-speed': 'true',
-          title: metrics.speedText,
-        },
-      }),
+    { className: 'grid grid-cols-1 gap-2.5 min-[360px]:grid-cols-2 sm:gap-3' },
+    renderMetricTile(
+      'Kecepatan',
+      metrics.speedText,
+      metrics.speedCaption,
+      'data-transfer-speed',
     ),
-    el(
-      'div',
-      {
-        className:
-          'min-w-0 rounded-xl border border-line bg-surface-subtle/50 px-3.5 py-2.5',
-      },
-      el('p', {
-        className: 'text-[11px] font-medium text-ink-subtle',
-        text: 'Sisa waktu',
-      }),
-      el('p', {
-        className:
-          'mt-0.5 truncate font-mono text-sm font-semibold text-ink tabular-nums',
-        text: metrics.etaText,
-        attrs: {
-          'data-transfer-eta': 'true',
-          title: metrics.etaText,
-        },
-      }),
+    renderMetricTile(
+      'Sisa waktu',
+      metrics.etaText,
+      metrics.etaCaption,
+      'data-transfer-eta',
     ),
   );
 }
@@ -488,7 +497,11 @@ function createTransferCancelButton(onCancel: () => void): HTMLButtonElement {
   // Kembalikan fokus ke tombol batal setelah elemen baru terpasang ke DOM.
   if (uiContinuity.cancelButtonFocused) {
     queueMicrotask(() => {
-      if (button.isConnected && document.activeElement === document.body) {
+      if (
+        button.isConnected &&
+        (document.activeElement === document.body ||
+          document.activeElement === null)
+      ) {
         button.focus({ preventScroll: true });
       }
     });

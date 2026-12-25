@@ -365,6 +365,92 @@ function createWaitingView(
   );
 }
 
+export interface ConnectingStageStep {
+  readonly id: 'peer' | 'negotiation' | 'channel';
+  readonly label: string;
+  readonly status: 'done' | 'active' | 'pending';
+}
+
+/**
+ * Menghasilkan daftar langkah ringkas dari `state.connectionStage` yang nyata.
+ * Mengembalikan array kosong bila tahap tidak tersedia (mis. mode mock) agar UI
+ * tidak pernah mengarang progres koneksi.
+ */
+export function getConnectingStageSteps(
+  stage: SessionState['connectionStage'],
+): ReadonlyArray<ConnectingStageStep> {
+  if (stage === null) {
+    return [];
+  }
+  switch (stage) {
+    case 'peer_found':
+      return [
+        { id: 'peer', label: 'Perangkat', status: 'active' },
+        { id: 'negotiation', label: 'Negosiasi', status: 'pending' },
+        { id: 'channel', label: 'Channel', status: 'pending' },
+      ];
+    case 'connecting':
+    case 'negotiating':
+      return [
+        { id: 'peer', label: 'Perangkat', status: 'done' },
+        { id: 'negotiation', label: 'Negosiasi', status: 'active' },
+        { id: 'channel', label: 'Channel', status: 'pending' },
+      ];
+    case 'connected':
+      return [
+        { id: 'peer', label: 'Perangkat', status: 'done' },
+        { id: 'negotiation', label: 'Negosiasi', status: 'done' },
+        { id: 'channel', label: 'Channel', status: 'done' },
+      ];
+  }
+}
+
+function renderConnectingStageList(
+  steps: ReadonlyArray<ConnectingStageStep>,
+): HTMLElement | null {
+  if (steps.length === 0) {
+    return null;
+  }
+  return el(
+    'ol',
+    {
+      className:
+        'mx-auto grid w-full max-w-[360px] grid-cols-3 gap-2 text-center',
+      attrs: {
+        'aria-label': 'Tahap koneksi WebRTC',
+        'data-connection-stages': 'true',
+      },
+    },
+    ...steps.map((step) => {
+      const chipClass =
+        step.status === 'done'
+          ? 'border-success/25 bg-success-soft text-success'
+          : step.status === 'active'
+            ? 'border-accent/25 bg-accent-soft text-accent'
+            : 'border-line bg-surface-subtle/60 text-ink-subtle';
+      const statusText =
+        step.status === 'done'
+          ? 'selesai'
+          : step.status === 'active'
+            ? 'berlangsung'
+            : 'menunggu';
+      return el(
+        'li',
+        {
+          className: `min-w-0 rounded-xl border px-2 py-2 text-[11px] font-medium ${chipClass}`,
+          attrs: {
+            'aria-current': step.status === 'active' ? 'step' : undefined,
+            'data-stage-id': step.id,
+            'data-stage-status': step.status,
+          },
+        },
+        el('span', { className: 'block truncate', text: step.label }),
+        el('span', { className: 'sr-only', text: ` (${statusText})` }),
+      );
+    }),
+  );
+}
+
 function getConnectingContent(state: SessionState): {
   readonly badge: string;
   readonly heading: string;
@@ -405,7 +491,7 @@ function getConnectingContent(state: SessionState): {
     case 'connected':
       return {
         badge: 'Koneksi P2P terbuka',
-        heading: 'Memverifikasi perangkat.',
+        heading: 'Memverifikasi perangkat',
         description:
           'DataChannel langsung telah terbuka. Bertukar pesan hello dan menghitung kode verifikasi DTLS.',
         isConnected: true,
@@ -431,6 +517,9 @@ function createConnectingView(
   const hasValidCode =
     state.roomCode !== null && ROOM_CODE_PATTERN.test(state.roomCode);
   const content = getConnectingContent(state);
+  const stageSteps = state.isMockMode
+    ? []
+    : getConnectingStageSteps(state.connectionStage);
 
   const visual = content.isConnected
     ? el(
@@ -465,7 +554,7 @@ function createConnectingView(
   return el(
     'div',
     {
-      className: 'animate-view-enter space-y-6 py-4 text-center',
+      className: 'animate-view-enter space-y-5 py-3 text-center',
       attrs: { role: 'status', 'aria-busy': content.isConnected ? 'false' : 'true' },
     },
     visual,
@@ -490,6 +579,13 @@ function createConnectingView(
         ? el('div', { className: 'pt-1' }, renderRoomCodePill(state.roomCode))
         : null,
     ),
+    renderConnectingStageList(stageSteps),
+    !content.isConnected
+      ? el('p', {
+          className: 'mx-auto max-w-[38ch] text-[11.5px] leading-relaxed text-ink-subtle',
+          text: 'Proses koneksi langsung dapat memerlukan hingga 20 detik tergantung kondisi jaringan.',
+        })
+      : null,
     createCancelButton(callbacks.onCancel, content.cancelLabel),
   );
 }
@@ -530,11 +626,13 @@ function createHandshakingView(
 
     rejectBtn.addEventListener('click', () => {
       if (decisionLocked) return;
+      rejectBtn.setAttribute('aria-busy', 'true');
       lockActions(rejectBtn, approveBtn);
       callbacks.onRejectVerification();
     });
     approveBtn.addEventListener('click', () => {
       if (decisionLocked) return;
+      approveBtn.setAttribute('aria-busy', 'true');
       lockActions(rejectBtn, approveBtn);
       callbacks.onApproveVerification();
     });
@@ -659,7 +757,7 @@ function createWaitingApprovalView(
         }),
         el('p', {
           className: 'mx-auto max-w-[38ch] text-sm leading-relaxed text-ink-muted',
-          text: 'File telah disetujui. Transfer file akan tersedia pada fase berikutnya.',
+          text: 'File telah disetujui. Menyiapkan transfer file...',
         }),
       ),
       file
@@ -773,6 +871,7 @@ function createWaitingApprovalView(
   declineBtn.addEventListener('click', () => {
     if (localLocked) return;
     localLocked = true;
+    declineBtn.setAttribute('aria-busy', 'true');
     declineBtn.disabled = true;
     acceptBtn.disabled = true;
     callbacks.onDeclineFile();
@@ -780,6 +879,7 @@ function createWaitingApprovalView(
   acceptBtn.addEventListener('click', () => {
     if (localLocked) return;
     localLocked = true;
+    acceptBtn.setAttribute('aria-busy', 'true');
     declineBtn.disabled = true;
     acceptBtn.disabled = true;
     callbacks.onAcceptFile();
@@ -822,7 +922,8 @@ function createWaitingApprovalView(
               'div',
               { className: 'min-w-0 flex-1' },
               el('p', {
-                className: 'break-words text-sm font-semibold text-ink',
+                className:
+                  'break-words [overflow-wrap:anywhere] text-sm font-semibold text-ink',
                 text: file.name,
               }),
               el('p', {
