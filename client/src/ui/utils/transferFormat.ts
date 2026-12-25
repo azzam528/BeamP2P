@@ -21,8 +21,14 @@ export interface NormalizedTransferDisplay {
   readonly sizeProgressText: string;
   /** Teks kecepatan desimal 2 angka belakang koma, atau "—". */
   readonly speedText: string;
+  /** Keterangan singkat saat kecepatan belum tersedia / dijeda (opsional). */
+  readonly speedCaption: string | null;
   /** Teks estimasi sisa waktu Bahasa Indonesia, atau "—". */
   readonly etaText: string;
+  /** Keterangan singkat saat ETA belum tersedia / tidak relevan (opsional). */
+  readonly etaCaption: string | null;
+  /** True jika data `state.transfer` belum tersedia dari engine. */
+  readonly isMetricsPending: boolean;
   /** True jika ukuran file tepat 0 byte. */
   readonly isZeroByteFile: boolean;
   /** True jika semua byte sudah dikirim dan menunggu pesan `complete`. */
@@ -118,6 +124,49 @@ export function formatReadableEta(etaSeconds: number | null): string {
 }
 
 /**
+ * Menentukan keterangan singkat yang jujur ketika nilai kecepatan atau ETA
+ * belum tersedia (`"—"`), tanpa mengarang angka palsu.
+ */
+export function getMetricStatusCaption(
+  metric: 'speed' | 'eta',
+  context: {
+    readonly isCompleted: boolean;
+    readonly isMetricsPending: boolean;
+    readonly isZeroByteFile: boolean;
+    readonly reconnecting: boolean;
+    readonly awaitingConfirmation: boolean;
+    readonly hasSpeed: boolean;
+    readonly hasEta: boolean;
+  },
+): string | null {
+  if (context.isCompleted) {
+    return null;
+  }
+  if (context.isZeroByteFile) {
+    return 'File kosong';
+  }
+  if (context.reconnecting) {
+    return 'Dijeda sementara';
+  }
+  if (metric === 'eta' && context.awaitingConfirmation) {
+    return 'Menunggu konfirmasi';
+  }
+  if (metric === 'speed' && context.awaitingConfirmation && !context.hasSpeed) {
+    return 'Menunggu konfirmasi';
+  }
+  if (context.isMetricsPending) {
+    return 'Menyiapkan...';
+  }
+  if (metric === 'speed' && !context.hasSpeed) {
+    return 'Menunggu sampel';
+  }
+  if (metric === 'eta' && !context.hasEta) {
+    return 'Menghitung...';
+  }
+  return null;
+}
+
+/**
  * Mengambil dan menormalkan seluruh metrik dari `state.transfer` untuk layar transfer.
  *
  * Prinsip penting:
@@ -133,6 +182,7 @@ export function normalizeTransferMetrics(
   const file = state.offeredFile ?? state.selectedFile;
   const fallbackTotal = sanitizeByteValue(file?.size ?? 0);
   const rawMetrics = state.transfer;
+  const isMetricsPending = !isCompleted && rawMetrics === null;
 
   const totalBytes = rawMetrics
     ? sanitizeByteValue(rawMetrics.totalBytes)
@@ -177,6 +227,16 @@ export function normalizeTransferMetrics(
     ? '—'
     : formatReadableEta(rawMetrics?.etaSeconds ?? null);
 
+  const captionContext = {
+    isCompleted,
+    isMetricsPending,
+    isZeroByteFile,
+    reconnecting,
+    awaitingConfirmation,
+    hasSpeed: speedText !== '—',
+    hasEta: etaText !== '—',
+  };
+
   const sizeProgressText = `${formatBinarySize(bytesTransferred)} dari ${formatBinarySize(totalBytes)}`;
 
   return {
@@ -185,7 +245,10 @@ export function normalizeTransferMetrics(
     percent,
     sizeProgressText,
     speedText,
+    speedCaption: getMetricStatusCaption('speed', captionContext),
     etaText,
+    etaCaption: getMetricStatusCaption('eta', captionContext),
+    isMetricsPending,
     isZeroByteFile,
     awaitingConfirmation,
     reconnecting,
@@ -212,7 +275,7 @@ export function isSafeBlobDownloadUrl(url: string | null | undefined): url is st
     return false;
   }
   const trimmed = url.trim();
-  if (trimmed.length <= 'blob:'.length) {
+  if (trimmed.length <= 'blob:'.length || /\s/.test(trimmed)) {
     return false;
   }
   return trimmed.startsWith('blob:');
