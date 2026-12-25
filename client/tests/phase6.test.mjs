@@ -918,6 +918,21 @@ test('integrasi RoomDriver: ready/detached, survival DataChannel setelah WS tutu
   assert.equal(sender.state.phase, 'transferring');
   assert.equal(receiver.state.phase, 'transferring');
 
+  const oldClose = sChannel.onclose;
+  const pc = sender.peers[0];
+  pc.iceConnectionState = 'disconnected';
+  pc.oniceconnectionstatechange();
+  assert.equal(sender.state.transfer.reconnecting, true);
+  pc.iceConnectionState = 'completed';
+  pc.oniceconnectionstatechange();
+  assert.equal(sender.state.transfer.reconnecting, false);
+
+  rChannel.close();
+  rChannel.onclose();
+  assert.equal(receiver.state.phase, 'error');
+  assert.equal(receiver.peers[0].closed, true);
+  assert.equal(rChannel.onmessage, null);
+
   // Tutup sesi & retry dengan objek baru.
   sender.driver.cancel();
   assert.equal(sender.state.phase, 'cancelled');
@@ -926,6 +941,10 @@ test('integrasi RoomDriver: ready/detached, survival DataChannel setelah WS tutu
   sender.driver.start();
   assert.equal(sockets.length, 3);
   assert.notEqual(sockets[2], sWs);
+  oldClose();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(sender.state.phase, 'waiting');
+  assert.equal(sChannel.sent.some(data => data instanceof ArrayBuffer), false);
   sender.driver.stop();
   receiver.driver.stop();
 });
