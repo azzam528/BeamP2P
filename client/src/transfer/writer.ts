@@ -44,6 +44,7 @@ export class ChannelWriter {
   waitUntilLow(clock: MonotonicClock, signal: AbortSignal): Promise<DrainResult> {
     const channel = this.channel;
     return new Promise((resolve) => {
+      const deadline = clock.now() + STALL_TIMEOUT_MS;
       const timeout = clock.setTimeout(() => finish('TIMEOUT'), STALL_TIMEOUT_MS);
       function finish(result: DrainResult): void {
         clock.clearTimeout(timeout);
@@ -58,6 +59,7 @@ export class ChannelWriter {
       }
       function check(): void {
         if (signal.aborted || channel.readyState !== 'open') stop();
+        else if (clock.now() >= deadline) finish('TIMEOUT');
         else if (channel.bufferedAmount <= LOW_WATERMARK_BYTES) finish('ready');
       }
       channel.addEventListener('close', stop);

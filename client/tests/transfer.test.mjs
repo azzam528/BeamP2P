@@ -386,3 +386,131 @@ test('Blob gagal dibuat atau ukurannya keliru tidak menghasilkan tautan', () => 
     globalThis.Blob = original;
   }
 });
+
+test('Penerima lambat menahan pembacaan hingga LOW dan hanya progress menaikkan metrik', async () => {
+  const size = 70 * 16384;
+  let reads = 0;
+  const file = { size, slice(start, end) {
+    reads++;
+    return { arrayBuffer: async () => new ArrayBuffer(end - start) };
+  } };
+  const p = peer('sender', size, { file });
+  const send = p.channel.send;
+  p.channel.send = data => {
+    p.channel.bufferedAmount += typeof data === 'string' ? Buffer.byteLength(data) : data.byteLength;
+    send(data);
+  };
+  p.engine.start();
+  await flush();
+  p.clock.advance(0);
+  await flush();
+  assert.equal(reads, 63);
+  assert.equal(p.channel.bufferedAmount, 63 * 16384);
+  p.clock.advance(5000);
+  assert.equal(p.result.metrics.length, 1);
+  assert.equal(p.result.metrics[0].bytesTransferred, 0);
+  p.control(dc.progress(16384));
+  p.clock.advance(500);
+  assert.equal(p.result.metrics.at(-1).bytesTransferred, 16384);
+  for (const amount of [262145, 262144]) {
+    p.channel.bufferedAmount = amount;
+    p.channel.dispatchEvent(new Event('bufferedamountlow'));
+    await flush();
+    assert.equal(reads, amount === 262145 ? 63 : 64);
+  }
+  p.clock.advance(0);
+  await flush();
+  assert.equal(reads, 70);
+  assert.deepEqual(p.messages(), [dc.fin(size, 70)]);
+  assert.equal(p.result.completed.length, 0);
+  p.engine.stop();
+});
+
+test('Drain terlambat tetap timeout jika timer tab tertunda', async () => {
+  const p = blockedSender();
+  const writer = new ChannelWriter(p.channel);
+  const wait = writer.waitUntilLow(p.clock, new AbortController().signal);
+  p.clock.now = () => 30001;
+  p.channel.bufferedAmount = 0;
+  p.channel.dispatchEvent(new Event('bufferedamountlow'));
+  assert.equal(await wait, 'TIMEOUT');
+  assert.equal(p.clock.tasks.size, 0);
+});
+
+test('ICE putus berulang menahan fin dan hanya menyimpan satu timer pemulihan', async () => {
+  const p = peer('sender', 0, { file: new Blob() });
+  p.engine.start(true);
+  for (let i = 0; i < 5; i++) {
+    p.engine.setDisconnected(false);
+    assert.equal(p.clock.tasks.size, 2);
+    p.engine.setDisconnected(true);
+    assert.equal(p.clock.tasks.size, 3);
+    await flush();
+    assert.equal(p.sent.length, 0);
+  }
+  p.engine.setDisconnected(false);
+  await flush();
+  assert.deepEqual(p.messages(), [dc.fin(0, 0)]);
+  p.engine.stop();
+});
+
+test('Cancel penerima membuang data parsial dan mengabaikan sisa sesi saat retry', () => {
+  const p = peer('receiver', 16385);
+  p.engine.start();
+  p.engine.receive(new ArrayBuffer(16384));
+  p.engine.cancel();
+  p.engine.cancel();
+  p.engine.stop();
+  p.engine.stop();
+  const retry = peer('receiver', 16385);
+  retry.engine.start();
+  p.engine.receive(new ArrayBuffer(1));
+  p.control(dc.fin(16385, 2));
+  assert.deepEqual(p.result.errors, ['USER_CANCELLED']);
+  assert.deepEqual(p.messages(), [dc.cancel()]);
+  assert.equal(p.result.completed.length + p.clock.tasks.size, 0);
+  retry.clock.advance(500);
+  assert.equal(retry.result.metrics[0].bytesTransferred, 0);
+  retry.engine.stop();
+});
+
+test('Channel tertutup saat membaca atau menunggu fin menghasilkan satu kegagalan', async () => {
+  for (const role of ['sender', 'receiver']) {
+    const p = peer(role, 1, { file: role === 'sender' ? new Blob(['a']) : null });
+    p.engine.start();
+    if (role === 'receiver') p.engine.receive(new ArrayBuffer(1));
+    p.channel.readyState = 'closed';
+    await flush();
+    p.clock.advance(30000);
+    p.control(dc.fin(1, 1));
+    assert.deepEqual(p.result.errors, ['PEER_DISCONNECTED']);
+    assert.equal(p.result.completed.length + p.clock.tasks.size, 0);
+    assert.equal(p.sent.some(data => data instanceof ArrayBuffer), false);
+  }
+});
+
+test('Gagal mengirim complete melepaskan URL dan tidak melaporkan sukses', t => {
+  const create = t.mock.method(URL, 'createObjectURL');
+  const p = peer('receiver', 0);
+  p.channel.send = () => { throw Error(); };
+  p.engine.start();
+  p.control(dc.fin(0, 0));
+  assert.equal(create.mock.callCount(), 1);
+  assert.equal(resolveObjectURL(create.mock.calls[0].result), undefined);
+  assert.deepEqual(p.result.errors, ['BUFFER_FAILED']);
+  assert.equal(p.result.completed.length + p.clock.tasks.size, 0);
+});
+
+test('Penerima memeriksa batas efektif dan batas absolut sebelum alokasi', () => {
+  for (const limit of [64, 512].map(n => n * 1024 ** 2)) {
+    for (const size of [limit - 1, limit, limit + 1]) {
+      const p = peer('receiver', size, { maxBytes: limit });
+      p.engine.start();
+      assert.deepEqual(p.result.errors, size > limit ? ['TOO_LARGE'] : []);
+      p.engine.stop();
+    }
+  }
+  const invalid = peer('receiver', 1, { maxBytes: NaN });
+  invalid.engine.start();
+  assert.deepEqual(invalid.result.errors, ['PROTOCOL_ERROR']);
+});

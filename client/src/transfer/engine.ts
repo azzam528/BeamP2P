@@ -28,6 +28,8 @@ interface TransferOptions {
 export class FileTransfer {
   private readonly options: TransferOptions;
   private readonly timers: TimerBag;
+  private readonly reconnectTimer: TimerBag;
+  private lastMetrics: TransferMetrics | null = null;
   private readonly abort = new AbortController();
   private readonly rate = new TransferRate();
   private readonly parts: ArrayBuffer[] = [];
@@ -43,6 +45,7 @@ export class FileTransfer {
 
   constructor(options: TransferOptions) {
     this.options = options;
+    this.reconnectTimer = new TimerBag(options.clock);
     this.timers = new TimerBag(options.clock);
   }
 
@@ -52,11 +55,13 @@ export class FileTransfer {
     this.started = true;
     const { metadata, maxBytes, file, role, writer, clock } = this.options;
     if (!Number.isSafeInteger(metadata.size) || metadata.size < 0) return this.fail('SIZE_MISMATCH');
+    if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) return this.fail('PROTOCOL_ERROR');
     if (metadata.size > Math.min(MAX_SENDER_BYTES, maxBytes)) return this.fail('TOO_LARGE');
     if (role === 'sender') {
       if (!file) return this.fail('READ_FAILED');
       if (file.size !== metadata.size) return this.fail('SIZE_MISMATCH');
     }
+    if (writer.channel.readyState !== 'open') return this.fail('PEER_DISCONNECTED');
     writer.channel.bufferedAmountLowThreshold = LOW_WATERMARK_BYTES;
     this.deadline = clock.now() + STALL_TIMEOUT_MS;
     this.watchDeadline();
@@ -106,8 +111,9 @@ export class FileTransfer {
     if (disconnected === (this.reconnectDeadline !== null)) return;
     if (disconnected) {
       this.reconnectDeadline = this.options.clock.now() + RECONNECT_PAUSE_MS;
-      this.timers.after(RECONNECT_PAUSE_MS, () => this.checkActive());
+      this.reconnectTimer.after(RECONNECT_PAUSE_MS, () => this.checkActive());
     } else {
+      this.reconnectTimer.clearAll();
       this.reconnectDeadline = null;
       this.resume?.();
       this.resume = null;
@@ -119,12 +125,14 @@ export class FileTransfer {
   private async sendFile(file: File): Promise<void> {
     const { writer, clock } = this.options;
     let chunks = 0;
-    while (this.queued < file.size) {
+    while (true) {
       if (!this.checkActive()) return;
       if (this.reconnectDeadline !== null) {
         await new Promise<void>((resolve) => { this.resume = resolve; });
         continue;
       }
+      // fin juga harus menunggu ICE pulih, termasuk untuk file kosong.
+      if (this.queued === file.size) break;
       const length = Math.min(CHUNK_SIZE_BYTES, file.size - this.queued);
       if (writer.needsDrain(length)) {
         const drained = await writer.waitUntilLow(clock, this.abort.signal);
@@ -243,23 +251,33 @@ export class FileTransfer {
     } catch {
       return this.fail('BUFFER_FAILED');
     }
+    if (!writer.send(createDcMessage.complete(metadata.size, chunks))) {
+      URL.revokeObjectURL(downloadUrl);
+      return this.fail('BUFFER_FAILED');
+    }
     this.waitingForAck = true;
     this.timers.clearAll();
-    const sent = writer.send(createDcMessage.complete(metadata.size, chunks));
-    this.options.onCompleted({ name: metadata.name, size: metadata.size, mime, downloadUrl, isMock: false });
-    if (!sent) return this.finishTransport();
+    this.reconnectTimer.clearAll();
     this.timers.after(ACK_TIMEOUT_MS, () => this.finishTransport());
+    this.options.onCompleted({ name: metadata.name, size: metadata.size, mime, downloadUrl, isMock: false });
   }
 
   private updateMetrics(): void {
     const { clock, metadata } = this.options;
-    this.options.onMetrics({
+    const metrics: TransferMetrics = {
       bytesTransferred: this.confirmed,
       totalBytes: metadata.size,
       ...this.rate.sample(clock.now(), this.confirmed, metadata.size, this.awaitingConfirmation),
       awaitingConfirmation: this.awaitingConfirmation,
       reconnecting: this.reconnectDeadline !== null,
-    });
+    };
+    const prev = this.lastMetrics;
+    if (prev && prev.bytesTransferred === metrics.bytesTransferred &&
+        prev.bytesPerSecond === metrics.bytesPerSecond && prev.etaSeconds === metrics.etaSeconds &&
+        prev.awaitingConfirmation === metrics.awaitingConfirmation &&
+        prev.reconnecting === metrics.reconnecting) return;
+    this.lastMetrics = metrics;
+    this.options.onMetrics(metrics);
   }
 
   private finishTransport(): void {
@@ -283,7 +301,9 @@ export class FileTransfer {
   }
 
   stop(): void {
+    if (this.abort.signal.aborted) return;
     this.abort.abort();
+    this.reconnectTimer.clearAll();
     this.timers.clearAll();
     this.resume?.();
     this.resume = null;
