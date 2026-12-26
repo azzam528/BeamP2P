@@ -19,8 +19,11 @@ export function consumeJoinCodeFragment(): string | null {
   return ROOM_CODE_PATTERN.test(candidate) ? candidate : null;
 }
 
-/** Membentuk URL QR lokal dengan origin saat ini. */
+/** Membentuk URL QR lokal dengan origin saat ini. Hanya menerima kode 6 digit valid. */
 export function buildJoinUrl(roomCode: string): string {
+  if (!ROOM_CODE_PATTERN.test(roomCode)) {
+    throw new Error('Kode ruang tidak valid untuk membentuk tautan QR.');
+  }
   const origin =
     typeof window !== 'undefined'
       ? window.location.origin

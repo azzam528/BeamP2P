@@ -120,6 +120,9 @@ export function sessionReducer(
       };
 
     case 'START_CREATING':
+      if (state.phase !== 'idle') {
+        return state;
+      }
       return {
         ...state,
         generationId: state.generationId + 1,
@@ -132,10 +135,41 @@ export function sessionReducer(
       };
 
     case 'ROOM_CREATED':
-    case 'START_WAITING_SENDER':
+      if (
+        state.phase !== 'waiting' ||
+        state.role !== 'sender' ||
+        state.roomCode !== null
+      ) {
+        return state;
+      }
       return {
         ...state,
-        generationId: action.type === 'ROOM_CREATED' ? state.generationId : state.generationId + 1,
+        role: 'sender',
+        phase: 'waiting',
+        roomCode: action.roomCode,
+        roomTtlSec: action.ttlSec,
+        isJoining: false,
+        connectionStage: null,
+        verificationCode: null,
+        offeredFile: null,
+        approvalDecisionLocked: false,
+        approvalAccepted: false,
+        transfer: null,
+        receivedFile: null,
+        outcomeCode: null,
+        outcomeMessage: null,
+        localNotice: null,
+        activePresetId: null,
+        announcement: `Ruang ${action.roomCode.split('').join(' ')} dibuat. Menunggu penerima.`,
+      };
+
+    case 'START_WAITING_SENDER':
+      if (state.phase !== 'idle') {
+        return state;
+      }
+      return {
+        ...state,
+        generationId: state.generationId + 1,
         role: 'sender',
         phase: 'waiting',
         roomCode: action.roomCode,
@@ -156,6 +190,9 @@ export function sessionReducer(
       };
 
     case 'START_JOINING_RECEIVER':
+      if (state.phase !== 'idle') {
+        return state;
+      }
       return {
         ...state,
         generationId: state.generationId + 1,
@@ -187,6 +224,9 @@ export function sessionReducer(
     }
 
     case 'ENTER_CONNECTING': {
+      if (state.phase !== 'waiting') {
+        return state;
+      }
       const stage: ConnectionStage = action.connectionStage ?? 'peer_found';
       return {
         ...state,
@@ -214,6 +254,9 @@ export function sessionReducer(
     }
 
     case 'ENTER_HANDSHAKING':
+      if (state.phase !== 'connecting') {
+        return state;
+      }
       return {
         ...state,
         phase: 'handshaking',
@@ -225,6 +268,9 @@ export function sessionReducer(
       };
 
     case 'ENTER_WAITING_APPROVAL':
+      if (state.phase !== 'handshaking') {
+        return state;
+      }
       return {
         ...state,
         phase: 'waiting_approval',
@@ -238,6 +284,9 @@ export function sessionReducer(
       };
 
     case 'LOCK_APPROVAL_DECISION':
+      if (state.phase !== 'waiting_approval') {
+        return state;
+      }
       return {
         ...state,
         approvalDecisionLocked: true,
@@ -256,6 +305,9 @@ export function sessionReducer(
       };
 
     case 'ENTER_TRANSFERRING':
+      if (state.phase !== 'waiting_approval') {
+        return state;
+      }
       return {
         ...state,
         phase: 'transferring',
@@ -284,6 +336,9 @@ export function sessionReducer(
     }
 
     case 'ENTER_COMPLETED': {
+      if (state.phase !== 'transferring') {
+        return state;
+      }
       const total =
         state.transfer?.totalBytes ??
         state.offeredFile?.size ??
@@ -311,6 +366,13 @@ export function sessionReducer(
     }
 
     case 'ENTER_ERROR':
+      if (
+        state.phase === 'completed' ||
+        state.phase === 'error' ||
+        state.phase === 'cancelled'
+      ) {
+        return state;
+      }
       return {
         ...state,
         phase: 'error',
@@ -324,6 +386,13 @@ export function sessionReducer(
       };
 
     case 'ENTER_CANCELLED':
+      if (
+        state.phase === 'completed' ||
+        state.phase === 'error' ||
+        state.phase === 'cancelled'
+      ) {
+        return state;
+      }
       return {
         ...state,
         phase: 'cancelled',

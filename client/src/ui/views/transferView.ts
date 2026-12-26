@@ -314,10 +314,10 @@ function renderProgressSection(
       .filter(Boolean)
       .join(' '),
     attrs: {
-      style: `width: ${metrics.percent}%`,
       'data-transfer-bar-fill': 'true',
     },
   });
+  barFill.style.width = `${metrics.percent}%`;
 
   // Bila DOM dibuat ulang di antara dua angka progres berbeda, mulai sesaat
   // dari lebar sebelumnya lalu pindahkan ke lebar baru di frame berikutnya

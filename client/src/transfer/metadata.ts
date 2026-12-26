@@ -29,6 +29,10 @@ function truncateToUtf8Bytes(value: string, maxBytes: number): string {
   return result;
 }
 
+/** Pola token MIME dasar `type/subtype` (ASCII aman tanpa parameter/markup). */
+const SAFE_MIME_PATTERN =
+  /^[a-zA-Z0-9][a-zA-Z0-9!#$&^_.+-]*\/[a-zA-Z0-9][a-zA-Z0-9!#$&^_.+-]*$/;
+
 /**
  * Normalisasi nama file sesuai PRD bagian 7.4:
  * - Hanya nama dasar 1–255 byte UTF-8.
@@ -36,6 +40,9 @@ function truncateToUtf8Bytes(value: string, maxBytes: number): string {
  * - Tolak `.` atau `..` sebagai nama utuh; fallback `download.bin`.
  */
 export function sanitizeFilename(raw: string): string {
+  if (typeof raw !== 'string') {
+    return 'download.bin';
+  }
   const normalized = raw.normalize('NFC').trim();
   const baseOnly = normalized.split(/[/\\]/).pop() ?? '';
   const cleaned = baseOnly.replace(UNSAFE_NAME_CHARS, '_').trim();
@@ -52,14 +59,16 @@ export function sanitizeFilename(raw: string): string {
   return truncated;
 }
 
-/** Validasi tipe MIME klaim peer (ASCII ≤127 karakter, fallback octet-stream). */
+/** Validasi tipe MIME klaim peer (ASCII ≤127 karakter, format type/subtype, fallback octet-stream). */
 export function sanitizeMimeType(raw: string): string {
+  if (typeof raw !== 'string') {
+    return 'application/octet-stream';
+  }
   const trimmed = raw.trim();
   if (
     trimmed.length === 0 ||
     trimmed.length > MAX_MIME_LENGTH ||
-    !/^[\x21-\x7E]+$/.test(trimmed) ||
-    !trimmed.includes('/')
+    !SAFE_MIME_PATTERN.test(trimmed)
   ) {
     return 'application/octet-stream';
   }

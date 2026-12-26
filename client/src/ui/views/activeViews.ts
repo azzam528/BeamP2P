@@ -1,5 +1,6 @@
 import { ROOM_CODE_PATTERN } from '../../config/protocol.ts';
 import type { SessionState } from '../../session/types.ts';
+import { sanitizeMimeType } from '../../transfer/metadata.ts';
 import {
   formatBinarySize,
   formatCountdown,
@@ -8,6 +9,7 @@ import { createQrCodeElement } from '../components/qrCode.ts';
 import { el } from '../dom.ts';
 import { icons } from '../icons.ts';
 import { copyWithFallback } from '../utils/clipboard.ts';
+import { getSafeDisplayFilename } from '../utils/transferFormat.ts';
 import {
   createTransferringView,
   resetTransferUiContinuity,
@@ -79,6 +81,7 @@ function renderRoomCodePill(roomCode: string): HTMLElement {
 
 function renderSelectedFilePill(state: SessionState): HTMLElement | null {
   if (!state.selectedFile) return null;
+  const safeName = getSafeDisplayFilename(state.selectedFile.name);
   return el(
     'div',
     {
@@ -88,8 +91,8 @@ function renderSelectedFilePill(state: SessionState): HTMLElement | null {
     icons.file('h-3.5 w-3.5 shrink-0 text-ink-subtle'),
     el('span', {
       className: 'min-w-0 flex-1 truncate font-medium text-ink',
-      text: state.selectedFile.name,
-      attrs: { title: state.selectedFile.name },
+      text: safeName,
+      attrs: { title: safeName },
     }),
     el('span', {
       className: 'shrink-0 tabular-nums',
@@ -731,6 +734,8 @@ function createWaitingApprovalView(
   callbacks: ActiveViewCallbacks,
 ): HTMLElement {
   const file = state.offeredFile ?? state.selectedFile;
+  const safeFileName = file ? getSafeDisplayFilename(file.name) : null;
+  const safeFileMime = file ? sanitizeMimeType(file.mime) : null;
 
   // Phase 6B: setelah Accept, tampilkan status disetujui tanpa simulasi transfer atau progress palsu.
   if (state.approvalAccepted) {
@@ -773,11 +778,11 @@ function createWaitingApprovalView(
               { className: 'min-w-0 flex-1' },
               el('p', {
                 className: 'break-words text-sm font-medium text-ink',
-                text: file.name,
+                text: safeFileName ?? 'download.bin',
               }),
               el('p', {
                 className: 'mt-0.5 text-xs text-ink-muted tabular-nums',
-                text: `${formatBinarySize(file.size)} · Tipe yang diklaim: ${file.mime}`,
+                text: `${formatBinarySize(file.size)} · Tipe yang diklaim: ${safeFileMime ?? 'application/octet-stream'}`,
               }),
             ),
           )
@@ -829,8 +834,8 @@ function createWaitingApprovalView(
             icons.file('h-4 w-4 shrink-0 text-ink-subtle'),
             el('span', {
               className: 'min-w-0 flex-1 truncate text-sm font-medium text-ink',
-              text: file.name,
-              attrs: { title: file.name },
+              text: safeFileName ?? 'download.bin',
+              attrs: { title: safeFileName ?? 'download.bin' },
             }),
             el('span', {
               className: 'shrink-0 text-xs text-ink-muted tabular-nums',
@@ -924,11 +929,11 @@ function createWaitingApprovalView(
               el('p', {
                 className:
                   'break-words [overflow-wrap:anywhere] text-sm font-semibold text-ink',
-                text: file.name,
+                text: safeFileName ?? 'download.bin',
               }),
               el('p', {
                 className: 'mt-1 text-xs text-ink-muted tabular-nums',
-                text: `${formatBinarySize(file.size)} · Tipe yang diklaim: ${file.mime}`,
+                text: `${formatBinarySize(file.size)} · Tipe yang diklaim: ${safeFileMime ?? 'application/octet-stream'}`,
               }),
               el('p', {
                 className: 'mt-1 text-[11px] text-ink-subtle',

@@ -104,7 +104,11 @@ function utf8ByteLength(value: string): number {
 }
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return false;
+  }
+  const proto: unknown = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
 }
 
 function hasOnlyKeys(
@@ -352,7 +356,12 @@ export const createDcMessage = {
 
 /** Jangan memicu balasan berulang sekalipun kode error lawan tidak dikenal. */
 export function isInvalidErrorFrame(raw: string): boolean {
-  if (raw.length > MAX_CONTROL_MESSAGE_BYTES) return false;
+  if (
+    raw.length > MAX_CONTROL_MESSAGE_BYTES ||
+    utf8ByteLength(raw) > MAX_CONTROL_MESSAGE_BYTES
+  ) {
+    return false;
+  }
   try {
     const parsed: unknown = JSON.parse(raw);
     return isPlainRecord(parsed) && parsed['type'] === 'error';

@@ -274,11 +274,39 @@ export function isSafeBlobDownloadUrl(url: string | null | undefined): url is st
   if (typeof url !== 'string') {
     return false;
   }
-  const trimmed = url.trim();
-  if (trimmed.length <= 'blob:'.length || /\s/.test(trimmed)) {
+  if (url !== url.trim() || url.length <= 'blob:'.length) {
     return false;
   }
-  return trimmed.startsWith('blob:');
+  if (/[\s\u0000-\u001F\u007F]/.test(url) || !url.startsWith('blob:')) {
+    return false;
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== 'blob:') {
+    return false;
+  }
+
+  // Tolak skema bersarang berbahaya seperti `blob:javascript:...` atau `blob:data:...`.
+  const inner = url.slice('blob:'.length);
+  if (/^(?:javascript|data|vbscript|file):/i.test(inner)) {
+    return false;
+  }
+
+  // Di browser nyata, Blob URL lokal selalu memiliki origin yang sama dengan halaman.
+  if (
+    typeof window !== 'undefined' &&
+    window.location?.origin &&
+    window.location.origin !== 'null'
+  ) {
+    return parsed.origin === window.location.origin;
+  }
+
+  return true;
 }
 
 /**
