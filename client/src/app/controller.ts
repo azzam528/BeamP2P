@@ -19,6 +19,7 @@ import { createPrivacyNote } from '../ui/components/privacyNote.ts';
 import { createFlowStepper } from '../ui/components/stepper.ts';
 import { clear, el } from '../ui/dom.ts';
 import { consumeJoinCodeFragment } from '../ui/utils/joinFragment.ts';
+import { isSafeBlobDownloadUrl } from '../ui/utils/transferFormat.ts';
 import { createActiveView } from '../ui/views/activeViews.ts';
 import { createIdleView } from '../ui/views/idleView.ts';
 import {
@@ -59,6 +60,7 @@ export class BeamAppController {
       if (!document.hidden && this.driver instanceof RoomDriver) this.driver.checkTransfer();
     });
     window.addEventListener('pagehide', () => {
+      this.sourceFile = null;
       if (this.state.receivedFile && !this.state.isMockMode) {
         this.driver.stop();
         this.dispatch({ type: 'RESET' });
@@ -100,7 +102,12 @@ export class BeamAppController {
     const prev = this.state;
     this.state = sessionReducer(prev, action);
     if (!this.state.selectedFile) this.sourceFile = null;
-    if (action.type === 'RESET') releaseDownload(prev.receivedFile);
+    if (
+      prev.receivedFile?.downloadUrl &&
+      prev.receivedFile.downloadUrl !== this.state.receivedFile?.downloadUrl
+    ) {
+      releaseDownload(prev.receivedFile);
+    }
 
     // Perbarui pengumuman aksesibilitas jika berubah.
     if (this.state.announcement !== prev.announcement) {
@@ -153,7 +160,18 @@ export class BeamAppController {
     const file = files.item(0);
     if (!file) return;
 
-    // FR-01: Validasi batas sender sebelum membuat room (file 0 byte valid).
+    // FR-01: Validasi batas sender dan integritas ukuran sebelum membuat room (file 0 byte valid).
+    if (!Number.isSafeInteger(file.size) || file.size < 0) {
+      this.dispatch({
+        type: 'SET_LOCAL_NOTICE',
+        notice: {
+          tone: 'error',
+          message: 'Ukuran file tidak valid. Pilih ulang file dari perangkat.',
+        },
+      });
+      return;
+    }
+
     if (file.size > MAX_SENDER_BYTES) {
       this.dispatch({
         type: 'SET_LOCAL_NOTICE',
@@ -408,5 +426,7 @@ export class BeamAppController {
 
 /** URL tetap hidup setelah klik Simpan dan setelah koneksi ditutup. */
 export function releaseDownload(file: SessionState['receivedFile']): void {
-  if (file?.downloadUrl && !file.isMock) URL.revokeObjectURL(file.downloadUrl);
+  if (file?.downloadUrl && !file.isMock && isSafeBlobDownloadUrl(file.downloadUrl)) {
+    URL.revokeObjectURL(file.downloadUrl);
+  }
 }

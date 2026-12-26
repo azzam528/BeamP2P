@@ -1,9 +1,24 @@
 type AttrValue = string | number | boolean | null | undefined;
 type Child = Node | string | null | undefined | false;
 
+const URL_ATTRS = new Set(['href', 'src', 'action', 'formaction', 'xlink:href']);
+const UNSAFE_URL_SCHEME = /^\s*(?:(?:javascript|vbscript)\s*:|data\s*:\s*text\/html\b)/i;
+
+function isSafeAttribute(key: string, value: string): boolean {
+  const normalizedKey = key.toLowerCase();
+  if (normalizedKey.startsWith('on')) {
+    return false;
+  }
+  if (URL_ATTRS.has(normalizedKey) && UNSAFE_URL_SCHEME.test(value)) {
+    return false;
+  }
+  return true;
+}
+
 /**
  * Helper pembuat elemen DOM aman: semua teks selalu dipasang sebagai TextNode
  * (`document.createTextNode`) untuk mencegah injeksi HTML dari nama file / MIME.
+ * Atribut event inline (`on*`) dan skema URL berbahaya juga ditolak secara defensif.
  */
 export function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -28,9 +43,12 @@ export function el<K extends keyof HTMLElementTagNameMap>(
     for (const [key, value] of Object.entries(options.attrs)) {
       if (value === undefined || value === null || value === false) continue;
       if (value === true) {
+        if (!isSafeAttribute(key, '')) continue;
         node.setAttribute(key, '');
       } else {
-        node.setAttribute(key, String(value));
+        const stringValue = String(value);
+        if (!isSafeAttribute(key, stringValue)) continue;
+        node.setAttribute(key, stringValue);
       }
     }
   }

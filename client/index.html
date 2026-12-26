@@ -8,9 +8,15 @@
       name="description"
       content="BeamP2P — Kirim file langsung antar browser melalui WebRTC DataChannel tanpa akun dan tanpa penyimpanan server."
     />
+    <!--
+      CSP meta tag ini dirancang agar tetap kompatibel dengan Vite dev server,
+      WebSocket lokal/produksi, WebRTC, QR canvas, dan unduhan Blob.
+      Untuk produksi Nginx, kirim frame-ancestors 'none' dan connect-src
+      yang dibatasi ke origin aplikasi melalui HTTP response header.
+    -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; connect-src 'self' ws://127.0.0.1:8080 ws://localhost:8080 wss:; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none';"
+      content="default-src 'self'; connect-src 'self' ws://127.0.0.1:8080 ws://localhost:8080 wss:; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self';"
     />
     <title>BeamP2P — Transfer File Langsung Antar Perangkat</title>
   </head>

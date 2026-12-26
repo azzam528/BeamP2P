@@ -209,6 +209,7 @@ function installFakeDom() {
     body: new FakeElement('body'),
     activeElement: null,
     createElement: (tag) => new FakeElement(tag),
+    createElementNS: (_ns, tag) => new FakeElement(tag),
     createTextNode: (text) => new FakeText(text),
   };
   fakeDocument.documentElement.appendChild(fakeDocument.body);

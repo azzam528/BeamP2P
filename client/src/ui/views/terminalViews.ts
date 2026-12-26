@@ -1,4 +1,5 @@
 import type { SessionState } from '../../session/types.ts';
+import { sanitizeMimeType } from '../../transfer/metadata.ts';
 import { formatBinarySize } from '../../transfer/metrics.ts';
 import { el } from '../dom.ts';
 import { icons } from '../icons.ts';
@@ -632,8 +633,12 @@ export function createCompletedView(
         ? 'Simulasi transfer selesai (100%). Pada mode nyata, tombol ini mengunduh file Blob hasil transfer.'
         : 'Sesi selesai, namun objek file siap simpan tidak ditemukan pada browser.';
 
-    const claimedMime = state.offeredFile?.mime ?? null;
-    const storedMime = state.receivedFile?.mime ?? null;
+    const claimedMime = state.offeredFile?.mime
+      ? sanitizeMimeType(state.offeredFile.mime)
+      : null;
+    const storedMime = state.receivedFile?.mime
+      ? sanitizeMimeType(state.receivedFile.mime)
+      : null;
     let receiverMetaLine: string | null = null;
     if (claimedMime && storedMime && claimedMime !== storedMime) {
       receiverMetaLine = `Klaim tipe pengirim: ${claimedMime} · Disimpan aman sebagai ${storedMime}`;
@@ -723,7 +728,7 @@ export function createCompletedView(
     );
   }
 
-  const senderMetaLine = file?.mime ? `Tipe file: ${file.mime}` : null;
+  const senderMetaLine = file?.mime ? `Tipe file: ${sanitizeMimeType(file.mime)}` : null;
   const sendAgainBtn = createGuardedResetButton(
     'Kirim Lagi',
     'min-h-[46px] w-full rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-white shadow-button transition-colors hover:bg-accent-hover',

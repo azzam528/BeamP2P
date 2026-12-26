@@ -142,7 +142,11 @@ function utf8ByteLength(value: string): number {
 }
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return false;
+  }
+  const proto: unknown = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
 }
 
 function hasOnlyKeys(
@@ -160,7 +164,7 @@ function isWsErrorCode(value: unknown): value is WsErrorCode {
 }
 
 function isValidSdp(value: unknown): value is string {
-  if (typeof value !== 'string') return false;
+  if (typeof value !== 'string' || value.trim().length === 0) return false;
   const bytes = utf8ByteLength(value);
   return bytes >= 1 && bytes <= MAX_SDP_BYTES;
 }

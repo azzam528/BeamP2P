@@ -5,9 +5,11 @@ import {
   ROOM_CODE_PATTERN,
 } from '../../config/protocol.ts';
 import type { FileSummary, SessionState } from '../../session/types.ts';
+import { sanitizeMimeType } from '../../transfer/metadata.ts';
 import { formatBinarySize } from '../../transfer/metrics.ts';
 import { el } from '../dom.ts';
 import { icons } from '../icons.ts';
+import { getSafeDisplayFilename } from '../utils/transferFormat.ts';
 
 export interface IdleViewCallbacks {
   readonly onPickFiles: (files: FileList | null) => void;
@@ -42,6 +44,8 @@ function renderSelectedFileCard(
   file: FileSummary,
   onClearFile: () => void,
 ): HTMLElement {
+  const safeName = getSafeDisplayFilename(file.name);
+  const safeMime = sanitizeMimeType(file.mime);
   return el(
     'div',
     {
@@ -64,12 +68,12 @@ function renderSelectedFileCard(
         { className: 'min-w-0' },
         el('p', {
           className: 'truncate text-sm font-medium text-ink',
-          text: file.name,
-          attrs: { title: file.name },
+          text: safeName,
+          attrs: { title: safeName },
         }),
         el('p', {
           className: 'mt-0.5 text-xs text-ink-muted tabular-nums',
-          text: `${formatBinarySize(file.size)} · ${file.mime}`,
+          text: `${formatBinarySize(file.size)} · ${safeMime}`,
         }),
       ),
     ),
@@ -80,7 +84,7 @@ function renderSelectedFileCard(
           'flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-ink-subtle transition-colors hover:bg-surface hover:text-ink',
         attrs: {
           type: 'button',
-          'aria-label': `Hapus pilihan file ${file.name}`,
+          'aria-label': `Hapus pilihan file ${safeName}`,
         },
         on: { click: onClearFile },
       },
