@@ -76,7 +76,6 @@ func TestUnpairedSignaling(t *testing.T) {
 }
 
 func TestSignalingOrder(t *testing.T) {
-	url := serve(t, NewHandler())
 	for _, test := range []struct {
 		name         string
 		setup        []string
@@ -96,7 +95,7 @@ func TestSignalingOrder(t *testing.T) {
 		{"after null", []string{offer, endGathering}, false, ice},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			sender, receiver := pairSockets(t, url)
+			sender, receiver := pairSockets(t, serve(t, NewHandler()))
 			for _, message := range test.setup {
 				if message == answer {
 					forward(t, receiver, sender, message)
@@ -160,7 +159,6 @@ func TestInvalidReady(t *testing.T) {
 }
 
 func TestInvalidSignaling(t *testing.T) {
-	url := serve(t, NewHandler())
 	for name, message := range map[string]string{
 		"missing":     `{"v":1,"type":"offer"}`,
 		"empty":       `{"v":1,"type":"offer","sdp":""}`,
@@ -178,18 +176,17 @@ func TestInvalidSignaling(t *testing.T) {
 		"missing ICE": `{"v":1,"type":"ice-candidate"}`,
 	} {
 		t.Run(name, func(t *testing.T) {
-			sender, receiver := pairSockets(t, url)
+			sender, receiver := pairSockets(t, serve(t, NewHandler()))
 			expectRejection(t, sender, message, "BAD_MESSAGE")
 			expect(t, receiver, disconnected)
 		})
 	}
-	sender, receiver := pairSockets(t, url)
+	sender, receiver := pairSockets(t, serve(t, NewHandler()))
 	expectRejection(t, sender, `{"v":2,"type":"offer","sdp":"x"}`, "UNSUPPORTED_VERSION")
 	expect(t, receiver, disconnected)
 }
 
 func TestCandidateValidation(t *testing.T) {
-	url := serve(t, NewHandler())
 	for name, object := range map[string]string{
 		"array":            `[]`,
 		"missing":          `{"sdpMid":"0"}`,
@@ -205,7 +202,7 @@ func TestCandidateValidation(t *testing.T) {
 		"fragment length":  `{"candidate":"x","sdpMid":"0","usernameFragment":"` + strings.Repeat("a", 257) + `"}`,
 	} {
 		t.Run(name, func(t *testing.T) {
-			sender, receiver := pairSockets(t, url)
+			sender, receiver := pairSockets(t, serve(t, NewHandler()))
 			forward(t, sender, receiver, offer)
 			expectRejection(t, sender, `{"v":1,"type":"ice-candidate","candidate":`+object+`}`, "BAD_MESSAGE")
 			expect(t, receiver, disconnected)

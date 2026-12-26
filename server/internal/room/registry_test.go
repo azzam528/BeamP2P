@@ -89,10 +89,16 @@ func TestConcurrentJoin(t *testing.T) {
 func TestExpiry(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := New()
+		// Synchronize reads with timer callbacks, including future deadlines.
+		roomCount := func() int {
+			r.mu.Lock()
+			defer r.mu.Unlock()
+			return len(r.rooms)
+		}
 		s, code := create(t, r)
 		time.Sleep(Waiting)
 		synctest.Wait()
-		if next(t, s).Code != "ROOM_EXPIRED" || len(r.rooms) != 0 {
+		if next(t, s).Code != "ROOM_EXPIRED" || roomCount() != 0 {
 			t.Fatal("waiting cleanup")
 		}
 		p := NewPeer()
@@ -108,7 +114,7 @@ func TestExpiry(t *testing.T) {
 		next(t, s)
 		time.Sleep(Idle - time.Second)
 		synctest.Wait()
-		if len(r.rooms) != 1 {
+		if roomCount() != 1 {
 			t.Fatal("old waiting deadline removed pair")
 		}
 		time.Sleep(time.Second)
@@ -118,7 +124,7 @@ func TestExpiry(t *testing.T) {
 				t.Fatal(e)
 			}
 		}
-		if len(r.rooms) != 0 {
+		if roomCount() != 0 {
 			t.Fatal("idle cleanup")
 		}
 	})

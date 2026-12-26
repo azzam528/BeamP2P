@@ -3,6 +3,7 @@ package websocket
 import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"net/netip"
 	"time"
 
 	"github.com/azzam528/BeamP2P/server/internal/room"
@@ -47,6 +48,8 @@ func errorMessage(code string) Message {
 // socketSession hanya dipakai oleh pembaca socket. Setelah memasuki protokol
 // room, diagnostik lama tidak boleh menyisipkan pesan ke sesi signaling.
 type socketSession struct {
+	limits       *roomLimiter
+	ip           netip.Addr
 	rooms        *room.Registry
 	peer         *room.Peer
 	roomProtocol bool
@@ -83,6 +86,9 @@ func (session *socketSession) dispatch(data []byte) Message {
 	}
 	if !req.allowedFields() {
 		return reject(CodeBadMessage)
+	}
+	if (req.Type == "create" || req.Type == "join") && !session.limits.allow(session.ip, req.Type) {
+		return reject("RATE_LIMITED")
 	}
 	switch req.Type {
 	case "ready":

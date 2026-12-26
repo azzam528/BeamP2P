@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"net/netip"
 	"sync"
 	"time"
 	"unicode/utf8"
@@ -18,10 +19,13 @@ const (
 	writeWait       = 5 * time.Second
 )
 
-func allowedOrigin(r *http.Request) bool {
+func (h *Handler) allowedOrigin(r *http.Request) bool {
 	origins := r.Header.Values("Origin")
 	if len(origins) != 1 {
 		return false
+	}
+	if h.origins != nil {
+		return h.origins[origins[0]]
 	}
 	switch origins[0] {
 	case "http://localhost:5173", "http://127.0.0.1:5173",
@@ -32,6 +36,9 @@ func allowedOrigin(r *http.Request) bool {
 }
 
 type Handler struct {
+	origins    map[string]bool
+	proxy      netip.Addr
+	limits     roomLimiter
 	init       sync.Once
 	rooms      *room.Registry
 	slots      chan struct{}
@@ -44,7 +51,12 @@ func NewHandler() *Handler {
 }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	upgrader := gorilla.Upgrader{CheckOrigin: allowedOrigin, HandshakeTimeout: writeWait}
+	ip, ok := h.clientIP(r)
+	if !ok {
+		http.Error(w, "Bad Request", http.StatusBadRequest)
+		return
+	}
+	upgrader := gorilla.Upgrader{CheckOrigin: h.allowedOrigin, HandshakeTimeout: writeWait}
 	conn, err := upgrader.Upgrade(w, r, nil)
 	if err != nil {
 		return
@@ -72,7 +84,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	peer := room.NewPeer()
-	session := socketSession{rooms: h.rooms, peer: peer}
+	session := socketSession{rooms: h.rooms, peer: peer, limits: &h.limits, ip: ip}
+	var incoming bucket
 	free := time.AfterFunc(room.Free, func() { h.rooms.TimeoutFree(peer) })
 	defer free.Stop()
 	diagnostics := make(chan Message)
@@ -104,6 +117,12 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if !utf8.Valid(data) {
 			closeWith(conn, gorilla.CloseInvalidFramePayloadData, "invalid UTF-8")
+			return
+		}
+		// Allow a complete ICE burst. Charge malformed JSON before decoding.
+		if !incoming.take(time.Now(), 180, 150) {
+			h.rooms.Reject(peer, "RATE_LIMITED")
+			<-done
 			return
 		}
 		response := session.dispatch(data)

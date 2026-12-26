@@ -59,7 +59,10 @@ func TestReadyTimeout(t *testing.T) {
 		registry.Ready(sender)
 		time.Sleep(time.Second)
 		synctest.Wait()
-		if !sender.ready || receiver.ready || len(registry.rooms) != 1 || len(sender.events)+len(receiver.events) != 0 {
+		registry.mu.Lock()
+		waiting := sender.ready && !receiver.ready && len(registry.rooms) == 1 && len(sender.events)+len(receiver.events) == 0
+		registry.mu.Unlock()
+		if !waiting {
 			t.Fatal("first ready must refresh idle and keep room active")
 		}
 		time.Sleep(Paired - Idle)
