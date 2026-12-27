@@ -64,6 +64,8 @@ go test -race ./...
 go build ./...
 ```
 
+For the automated GitHub Actions CI pipeline (backend and frontend), local reproduction steps, failure inspection, and required status checks, see [docs/ci-pipeline.md](docs/ci-pipeline.md).
+
 ## Development status and roadmap
 
 - Implemented in Phase 1 and Phase 2 workspaces: health checks, local WebSocket
