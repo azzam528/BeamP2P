@@ -1,0 +1,37 @@
+services:
+  backend:
+    build:
+      context: ./server
+    environment:
+      BEAM_ADDR: "0.0.0.0:8080"
+      BEAM_ALLOWED_ORIGINS: "http://localhost:8081,http://127.0.0.1:8081"
+      # BEAM_TRUSTED_PROXY sengaja tidak disetel pada setup Compose lokal ini.
+      # Implementasi backend saat ini hanya menerima tepat satu IP statis (bukan
+      # CIDR atau hostname). Tanpa IP container hardcoded, Go memakai IP koneksi
+      # TCP container frontend sehingga tidak mempercayai header spoofing dari luar.
+      # Konsekuensinya: semua klien di balik Nginx berbagi satu kuota rate limit.
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    restart: unless-stopped
+    networks:
+      - beamp2p
+
+  frontend:
+    build:
+      context: ./client
+    ports:
+      - "127.0.0.1:8081:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - beamp2p
+
+networks:
+  beamp2p:
+    driver: bridge
