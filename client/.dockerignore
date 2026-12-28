@@ -1,0 +1,39 @@
+# Dependensi dan hasil build lokal
+node_modules
+dist
+.vite
+coverage
+
+# File environment lokal dan rahasia
+.env
+.env.*
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+secrets
+
+# Log dan file sementara
+*.log
+npm-debug.log*
+*.tmp
+*.swp
+*.swo
+*.bak
+
+# Metadata Git, editor, dan sistem operasi
+.git
+.gitignore
+.gitkeep
+.idea
+.vscode
+.DS_Store
+Thumbs.db
+
+# File container yang tidak dibutuhkan di dalam image builder
+Dockerfile
+.dockerignore
+
+# Pengujian lokal tidak diperlukan untuk build produksi
+tests
