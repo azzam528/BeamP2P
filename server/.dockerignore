@@ -1,0 +1,13 @@
+# Send only module metadata and application source to the builder.
+**
+!go.mod
+!go.sum
+!cmd/**/*.go
+!internal/**/*.go
+**/*_test.go
+**/.*
+**/tmp/
+**/bin/
+**/dist/
+**/build/
+**/secrets/

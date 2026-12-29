@@ -36,6 +36,9 @@ func (h *Handler) allowedOrigin(r *http.Request) bool {
 }
 
 type Handler struct {
+	mu         sync.Mutex
+	stopping   chan struct{}
+	active     sync.WaitGroup
 	origins    map[string]bool
 	proxy      netip.Addr
 	limits     roomLimiter
@@ -47,10 +50,38 @@ type Handler struct {
 }
 
 func NewHandler() *Handler {
-	return &Handler{pingPeriod: 10 * time.Second, pongWait: 25 * time.Second}
+	return &Handler{stopping: make(chan struct{}), pingPeriod: 10 * time.Second, pongWait: 25 * time.Second}
+}
+
+// BeginShutdown stops admission before waiting, including in-flight upgrades.
+func (h *Handler) BeginShutdown() <-chan struct{} {
+	h.mu.Lock()
+	select {
+	case <-h.stopping:
+	default:
+		close(h.stopping)
+	}
+	h.mu.Unlock()
+	done := make(chan struct{})
+	go func() {
+		h.active.Wait()
+		close(done)
+	}()
+	return done
 }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	h.mu.Lock()
+	select {
+	case <-h.stopping:
+		h.mu.Unlock()
+		http.Error(w, "Service Unavailable", http.StatusServiceUnavailable)
+		return
+	default:
+		h.active.Add(1)
+		h.mu.Unlock()
+	}
+	defer h.active.Done()
 	ip, ok := h.clientIP(r)
 	if !ok {
 		http.Error(w, "Bad Request", http.StatusBadRequest)
@@ -156,6 +187,9 @@ func (h *Handler) writePump(conn *gorilla.Conn, peer *room.Peer, diagnostics <-c
 	for {
 		select {
 		case <-stop:
+			return
+		case <-h.stopping:
+			closeWith(conn, gorilla.CloseGoingAway, "server shutdown")
 			return
 		case <-ticker.C:
 			if conn.WriteControl(gorilla.PingMessage, nil, time.Now().Add(writeWait)) != nil {
