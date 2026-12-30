@@ -37,3 +37,11 @@ Dockerfile
 
 # Pengujian lokal tidak diperlukan untuk build produksi
 tests
+
+# Pengujian E2E dan artefak Playwright tidak diperlukan untuk build produksi
+e2e
+playwright.config.ts
+playwright-report
+test-results
+blob-report
+playwright

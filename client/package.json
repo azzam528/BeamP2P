@@ -8,12 +8,18 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test tests/room.test.mjs tests/webrtc.test.mjs tests/phase6.test.mjs tests/transfer.test.mjs tests/transfer-ui.test.mjs tests/security.test.mjs"
+    "test": "node --experimental-strip-types --test tests/room.test.mjs tests/webrtc.test.mjs tests/phase6.test.mjs tests/transfer.test.mjs tests/transfer-ui.test.mjs tests/security.test.mjs",
+    "test:e2e": "playwright test --config=playwright.config.ts --project=chromium",
+    "test:e2e:headed": "playwright test --config=playwright.config.ts --project=chromium --headed",
+    "test:e2e:debug": "playwright test --config=playwright.config.ts --project=chromium --debug",
+    "test:e2e:extended": "playwright test --config=playwright.config.ts --project=extended",
+    "test:e2e:report": "playwright show-report playwright-report"
   },
   "dependencies": {
     "qrcode": "^1.5.4"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/vite": "^4.1.0",
     "@types/qrcode": "^1.5.5",
     "tailwindcss": "^4.1.0",
