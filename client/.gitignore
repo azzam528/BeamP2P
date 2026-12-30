@@ -1,0 +1,6 @@
+# Playwright E2E reports, traces, and temporary artifacts
+playwright-report/
+test-results/
+blob-report/
+playwright/.cache/
+e2e/.tmp/
