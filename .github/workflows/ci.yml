@@ -83,3 +83,74 @@ jobs:
 
       - name: Build production bundle
         run: npm run build
+
+  integration:
+    name: Docker integration + Chromium
+    needs: [backend, frontend]
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      E2E_BASE_URL: http://127.0.0.1:8081
+      COMPOSE_FILE: compose.yaml
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Verify Docker and Compose
+        run: |
+          docker version
+          docker compose version
+          docker compose config --quiet
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+
+      - name: Build images
+        timeout-minutes: 12
+        run: docker compose build backend frontend
+
+      - name: Start stack
+        id: stack
+        run: docker compose up --no-build --wait --wait-timeout 90
+
+      - name: Verify containers and HTTP
+        run: node scripts/ci/docker-check.mjs
+
+      - name: Install E2E dependencies
+        working-directory: client
+        timeout-minutes: 7
+        run: |
+          npm ci
+          node -e "if (!require('./package.json').scripts?.['test:e2e']) throw Error('Missing test:e2e. Merge the Playwright branch first.')"
+          test -f playwright.config.ts && test -d e2e || { echo 'Missing Playwright config or e2e directory'; exit 1; }
+          ./node_modules/.bin/playwright install --with-deps chromium
+
+      - name: Run Playwright
+        id: browser
+        timeout-minutes: 10
+        run: npm --prefix client run test:e2e
+
+      - name: Diagnose stack
+        if: failure() && (steps.stack.outcome == 'failure' || steps.stack.outcome == 'success')
+        timeout-minutes: 1
+        run: node scripts/ci/docker-check.mjs --diagnose
+
+      - name: Stop stack
+        if: always() && hashFiles('compose.yaml') != ''
+        timeout-minutes: 2
+        run: docker compose down --volumes --remove-orphans
+
+      - name: Upload Playwright failure evidence
+        if: failure() && steps.browser.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-failure
+          path: |
+            client/playwright-report/
+            client/test-results/
+          retention-days: 3
+          if-no-files-found: warn
