@@ -1,81 +1,120 @@
 import { el } from '../dom.ts';
 import { icons } from '../icons.ts';
+import { createWingedEnvelopeLogo } from '../pixelArt/sprites.ts';
+import type { BeamTheme } from '../utils/theme.ts';
+
+export const GITHUB_REPO_URL = 'https://github.com/zamabd/BeamP2P';
 
 export interface HeaderOptions {
   readonly isMockMode?: boolean;
+  readonly theme?: BeamTheme;
+  readonly onOpenHelp?: () => void;
+  readonly onToggleTheme?: () => void;
 }
 
 /**
- * Header minimalis dengan identitas BeamP2P dan badge status arsitektur.
- * Parameter `options` bersifat opsional agar kompatibel dengan controller lama
- * serta siap menerima `isMockMode: false` saat integrasi WebSocket selesai.
+ * Top bar retro desktop minimalis:
+ * - Kiri: logo amplop bersayap pixel + wordmark BeamP2P
+ * - Kanan: Cara pakai, tombol tema (siang/malam), dan tautan GitHub
  */
 export function createHeader(
   onLogoClick: () => void,
   options?: HeaderOptions,
 ): HTMLElement {
-  const isMockMode = options?.isMockMode ?? true;
+  const theme: BeamTheme = options?.theme ?? 'day';
+  const isNight = theme === 'night';
 
   const logoBtn = el(
     'button',
     {
       className:
-        'group inline-flex min-h-[44px] items-center gap-2.5 rounded-xl py-1 pr-2 text-left transition-colors',
+        'group inline-flex min-h-[42px] items-center gap-2.5 py-1 pr-2 text-left transition-transform active:translate-y-[1px]',
       attrs: {
         type: 'button',
         'aria-label': 'BeamP2P — Kembali ke halaman awal',
       },
       on: { click: onLogoClick },
     },
-    el(
-      'span',
-      {
-        className:
-          'flex h-9 w-9 items-center justify-center rounded-xl bg-ink text-white shadow-button transition-transform duration-200 group-hover:scale-[1.03]',
-      },
-      icons.brand('w-[18px] h-[18px]'),
-    ),
-    el(
-      'span',
-      { className: 'flex flex-col leading-none' },
-      el('span', {
-        className: 'text-[15px] font-semibold tracking-tight text-ink',
-        text: 'BeamP2P',
-      }),
-      el('span', {
-        className: 'mt-0.5 text-[11px] font-medium text-ink-subtle',
-        text: 'Transfer langsung',
-      }),
-    ),
+    createWingedEnvelopeLogo('h-5 w-10 sm:h-6 sm:w-12 pixel-art shrink-0 transition-transform group-hover:-translate-y-[1px]'),
+    el('span', {
+      className:
+        'font-display text-[18px] leading-none font-bold tracking-tight whitespace-nowrap sm:text-[26px]',
+      text: 'BeamP2P',
+    }),
   );
 
-  const badge = el(
-    'div',
+  const helpBtn = el(
+    'button',
     {
-      className:
-        'inline-flex shrink-0 items-center gap-1.5 rounded-full border border-line bg-surface/90 px-3 py-1 text-[11.5px] font-medium text-ink-muted',
+      className: 'pixel-nav-link',
       attrs: {
-        title: isMockMode
-          ? 'Mode pratinjau UI menggunakan data mock lokal'
-          : 'Sesi langsung melalui WebSocket signaling & WebRTC DataChannel',
+        type: 'button',
+        'data-open-help': 'true',
+      },
+      on: {
+        click: () => options?.onOpenHelp?.(),
       },
     },
-    el('span', {
-      className: isMockMode
-        ? 'h-1.5 w-1.5 rounded-full bg-warning'
-        : 'h-1.5 w-1.5 rounded-full bg-accent',
-      attrs: { 'aria-hidden': 'true' },
-    }),
-    el('span', { text: isMockMode ? 'Pratinjau Mock' : 'Signaling v1' }),
+    el('span', { text: 'Cara pakai' }),
+  );
+
+  const themeBtn = el(
+    'button',
+    {
+      className: 'pixel-theme-btn',
+      attrs: {
+        type: 'button',
+        'aria-label': isNight
+          ? 'Ganti ke mode siang'
+          : 'Ganti ke mode malam',
+        'aria-pressed': String(isNight),
+        'data-theme-toggle': 'true',
+        title: isNight ? 'Mode siang' : 'Mode malam',
+      },
+      on: {
+        click: () => options?.onToggleTheme?.(),
+      },
+    },
+    isNight ? icons.sun('h-4 w-4') : icons.moon('h-4 w-4'),
+  );
+
+  const githubLink = el(
+    'a',
+    {
+      className: 'pixel-nav-link',
+      attrs: {
+        href: GITHUB_REPO_URL,
+        target: '_blank',
+        rel: 'noopener noreferrer',
+        'aria-label': 'GitHub BeamP2P (buka di tab baru)',
+      },
+    },
+    el('span', { text: 'GitHub' }),
+    icons.externalLink('hidden h-3.5 w-3.5 sm:inline-block'),
   );
 
   return el(
     'header',
     {
-      className:
-        'mx-auto flex w-full max-w-[540px] items-center justify-between gap-3 px-4 pt-6 pb-4 sm:px-0 sm:pt-10',
+      className: 'pixel-topbar relative z-20 w-full',
     },
-    logoBtn,
-    badge,
+    el(
+      'div',
+      {
+        className:
+          'mx-auto flex min-h-[56px] w-full max-w-[1440px] items-center justify-between gap-2 px-3 sm:px-6',
+      },
+      logoBtn,
+      el(
+        'nav',
+        {
+          className: 'flex items-center gap-1 sm:gap-2',
+          attrs: { 'aria-label': 'Navigasi utama' },
+        },
+        helpBtn,
+        themeBtn,
+        githubLink,
+      ),
+    ),
   );
 }

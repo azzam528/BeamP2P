@@ -3,6 +3,10 @@ import { formatBinarySize } from '../../transfer/metrics.ts';
 import { el } from '../dom.ts';
 import { icons } from '../icons.ts';
 import {
+  createCrtComputerSprite,
+  createPixelPacket,
+} from '../pixelArt/sprites.ts';
+import {
   getSafeDisplayFilename,
   normalizeTransferMetrics,
   prefersReducedMotion,
@@ -10,13 +14,6 @@ import {
 } from '../utils/transferFormat.ts';
 import type { ActiveViewCallbacks } from './activeViews.ts';
 
-/**
- * Penyimpanan ringan khusus lapisan UI untuk menjaga kenyamanan selama
- * `BeamAppController` melakukan re-render penuh tiap pembaruan progres (~500 ms).
- *
- * State ini TIDAK menyimpan data file atau logika transfer—hanya metadata tampilan
- * agar animasi masuk tidak berkedip dan fokus keyboard pada tombol batal tetap terjaga.
- */
 interface TransferUiContinuity {
   generationId: number | null;
   hasMountedView: boolean;
@@ -33,9 +30,6 @@ const uiContinuity: TransferUiContinuity = {
   cancelButtonFocused: false,
 };
 
-/**
- * Menyelaraskan pelacak tampilan saat berpindah sesi baru (`generationId` berubah).
- */
 function syncContinuityForSession(generationId: number): boolean {
   if (uiContinuity.generationId !== generationId) {
     uiContinuity.generationId = generationId;
@@ -48,10 +42,6 @@ function syncContinuityForSession(generationId: number): boolean {
   return false;
 }
 
-/**
- * Mereset pelacak kontinuitas UI ketika aplikasi keluar dari fase `transferring`.
- * Dipanggil dari `activeViews.ts` atau `terminalViews.ts` bila dibutuhkan.
- */
 export function resetTransferUiContinuity(): void {
   uiContinuity.generationId = null;
   uiContinuity.hasMountedView = false;
@@ -60,9 +50,6 @@ export function resetTransferUiContinuity(): void {
   uiContinuity.cancelButtonFocused = false;
 }
 
-/**
- * Menghasilkan judul utama yang sesuai dengan peran dan status transfer aktif.
- */
 function getTransferHeading(
   state: SessionState,
   metrics: NormalizedTransferDisplay,
@@ -75,32 +62,21 @@ function getTransferHeading(
   return state.role === 'sender' ? 'Mengirim file' : 'Menerima file';
 }
 
-/**
- * Menampilkan lencana arah transfer yang ringkas (Mengirim / Menerima).
- */
 function renderDirectionBadge(role: SessionState['role']): HTMLElement {
   const isSender = role === 'sender';
   const label = isSender ? 'Mengirim' : 'Menerima';
   const icon = isSender
-    ? icons.sendArrow('h-3.5 w-3.5')
-    : icons.inboxArrow('h-3.5 w-3.5');
+    ? icons.arrowRight('h-3 w-3')
+    : icons.arrowLeft('h-3 w-3');
 
   return el(
     'span',
-    {
-      className:
-        'inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-subtle px-2.5 py-1 text-[11.5px] font-medium text-ink-muted',
-    },
+    { className: 'pixel-badge bg-butter text-navy' },
     icon,
     el('span', { text: label }),
   );
 }
 
-/**
- * Menampilkan indikator status koneksi saat transfer aktif.
- * Status ini mencerminkan flag `reconnecting` dan `awaitingConfirmation`
- * tanpa mengklaim koneksi sehat ketika sedang pulih.
- */
 function renderConnectionStatusPill(
   state: SessionState,
   metrics: NormalizedTransferDisplay,
@@ -109,12 +85,11 @@ function renderConnectionStatusPill(
     return el(
       'span',
       {
-        className:
-          'inline-flex items-center gap-1.5 rounded-full border border-warning/25 bg-warning-soft px-2.5 py-1 text-[11.5px] font-medium text-warning',
+        className: 'pixel-badge bg-warning-soft text-warning',
         attrs: { 'data-connection-status': 'reconnecting' },
       },
       el('span', {
-        className: 'animate-status-dot h-1.5 w-1.5 rounded-full bg-warning',
+        className: 'animate-status-dot h-2 w-2 bg-warning',
         attrs: { 'aria-hidden': 'true' },
       }),
       el('span', { text: 'Menghubungkan kembali' }),
@@ -125,8 +100,7 @@ function renderConnectionStatusPill(
     return el(
       'span',
       {
-        className:
-          'inline-flex items-center gap-1.5 rounded-full border border-accent/25 bg-accent-soft px-2.5 py-1 text-[11.5px] font-medium text-accent',
+        className: 'pixel-badge bg-accent-soft text-ink',
         attrs: { 'data-connection-status': 'awaiting-confirmation' },
       },
       el('span', { className: 'animate-spin-slow' }, icons.loader('h-3 w-3')),
@@ -138,14 +112,9 @@ function renderConnectionStatusPill(
     return el(
       'span',
       {
-        className:
-          'inline-flex items-center gap-1.5 rounded-full border border-warning/20 bg-warning-soft/70 px-2.5 py-1 text-[11.5px] font-medium text-warning',
+        className: 'pixel-badge bg-warning-soft text-warning',
         attrs: { 'data-connection-status': 'mock' },
       },
-      el('span', {
-        className: 'h-1.5 w-1.5 rounded-full bg-warning',
-        attrs: { 'aria-hidden': 'true' },
-      }),
       el('span', { text: 'Simulasi lokal' }),
     );
   }
@@ -153,22 +122,17 @@ function renderConnectionStatusPill(
   return el(
     'span',
     {
-      className:
-        'inline-flex items-center gap-1.5 rounded-full border border-success/20 bg-success-soft px-2.5 py-1 text-[11.5px] font-medium text-success',
+      className: 'pixel-badge bg-[#8ED36A] text-[#171B4B]',
       attrs: { 'data-connection-status': 'connected' },
     },
     el('span', {
-      className: 'h-1.5 w-1.5 rounded-full bg-success',
+      className: 'h-2 w-2 bg-[#171B4B]',
       attrs: { 'aria-hidden': 'true' },
     }),
     el('span', { text: 'Koneksi P2P aktif' }),
   );
 }
 
-/**
- * Panel informasi kontekstual ketika koneksi sedang dipulihkan atau sedang
- * menunggu konfirmasi akhir (`complete`) dari perangkat penerima.
- */
 function renderStatusBanner(
   state: SessionState,
   metrics: NormalizedTransferDisplay,
@@ -179,7 +143,7 @@ function renderStatusBanner(
       'div',
       {
         className:
-          'flex items-start gap-2.5 rounded-xl border border-warning/25 bg-warning-soft px-3.5 py-3 text-xs leading-relaxed text-warning',
+          'flex items-start gap-2.5 border-2 border-line bg-warning-soft px-3 py-2.5 text-xs leading-relaxed text-warning',
         attrs: {
           role: shouldAnnounce ? 'status' : undefined,
           'data-transfer-banner': 'reconnecting',
@@ -190,7 +154,7 @@ function renderStatusBanner(
         'div',
         { className: 'min-w-0 space-y-0.5' },
         el('p', {
-          className: 'font-semibold',
+          className: 'font-bold',
           text: 'Koneksi sedang terganggu sementara',
         }),
         el('p', {
@@ -214,7 +178,7 @@ function renderStatusBanner(
       'div',
       {
         className:
-          'flex items-start gap-2.5 rounded-xl border border-accent/20 bg-accent-soft px-3.5 py-3 text-xs leading-relaxed text-ink-muted',
+          'flex items-start gap-2.5 border-2 border-line bg-accent-soft px-3 py-2.5 text-xs leading-relaxed text-ink-muted',
         attrs: {
           role: shouldAnnounce ? 'status' : undefined,
           'data-transfer-banner': 'awaiting-confirmation',
@@ -228,7 +192,7 @@ function renderStatusBanner(
       el(
         'div',
         { className: 'min-w-0 space-y-0.5' },
-        el('p', { className: 'font-semibold text-ink', text: title }),
+        el('p', { className: 'font-bold text-ink', text: title }),
         el('p', { text: detail }),
       ),
     );
@@ -237,10 +201,42 @@ function renderStatusBanner(
   return null;
 }
 
-/**
- * Kartu ringkasan file (nama tersanitasi + ukuran eksplisit) yang tahan terhadap
- * nama file sangat panjang pada layar mobile kecil.
- */
+function renderMiniDeliveryStrip(
+  state: SessionState,
+  metrics: NormalizedTransferDisplay,
+): HTMLElement {
+  const activePacket = !metrics.reconnecting && !metrics.awaitingConfirmation && !metrics.isZeroByteFile;
+  const mood = metrics.reconnecting ? 'error' : 'transferring';
+
+  return el(
+    'div',
+    { className: 'mini-transfer-strip', attrs: { 'aria-hidden': 'true' } },
+    createCrtComputerSprite(mood, {
+      facing: 'right',
+      className: 'h-10 w-12 pixel-art shrink-0',
+    }),
+    el(
+      'div',
+      { className: 'mini-transfer-track' },
+      el('div', { className: 'mini-transfer-line' }),
+      activePacket
+        ? el(
+            'div',
+            {
+              className: 'mini-packet',
+              attrs: { 'data-dir': state.role === 'sender' ? 'send' : 'receive' },
+            },
+            createPixelPacket(),
+          )
+        : null,
+    ),
+    createCrtComputerSprite(mood, {
+      facing: 'left',
+      className: 'h-10 w-12 pixel-art shrink-0',
+    }),
+  );
+}
+
 function renderTransferFileCard(
   safeFilename: string,
   totalBytes: number,
@@ -248,15 +244,12 @@ function renderTransferFileCard(
 ): HTMLElement {
   return el(
     'div',
-    {
-      className:
-        'flex items-start gap-3 rounded-2xl border border-line bg-surface-subtle/60 px-3.5 py-3',
-    },
+    { className: 'pixel-card flex items-start gap-3 px-3.5 py-2.5' },
     el(
       'div',
       {
         className:
-          'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-line bg-surface text-accent',
+          'flex h-10 w-10 shrink-0 items-center justify-center border-2 border-line bg-butter text-navy',
       },
       icons.file('h-5 w-5'),
     ),
@@ -265,12 +258,12 @@ function renderTransferFileCard(
       { className: 'min-w-0 flex-1' },
       el('p', {
         className:
-          'break-words [overflow-wrap:anywhere] text-sm font-semibold leading-snug text-ink',
+          'break-words [overflow-wrap:anywhere] text-sm font-bold leading-snug text-ink',
         text: safeFilename,
         attrs: { title: safeFilename, 'data-transfer-filename': 'true' },
       }),
       el('p', {
-        className: 'mt-0.5 text-xs text-ink-muted tabular-nums',
+        className: 'mt-0.5 text-xs font-medium text-ink-muted tabular-nums',
         text: isZeroByteFile
           ? `${formatBinarySize(totalBytes)} · File kosong`
           : formatBinarySize(totalBytes),
@@ -279,24 +272,11 @@ function renderTransferFileCard(
   );
 }
 
-/**
- * Membangun progress bar aksesibel dengan transisi lebar yang halus.
- *
- * Catatan penting aksesibilitas:
- * - Tidak memasang `aria-live` pada angka persen/byte agar screen reader tidak
- *   membacakan pembaruan terus-menerus setiap 500 ms.
- * - Menggunakan `role="progressbar"` lengkap dengan `aria-valuemin`,
- *   `aria-valuemax`, `aria-valuenow`, dan `aria-valuetext`.
- */
 function renderProgressSection(
   metrics: NormalizedTransferDisplay,
   previousPercent: number,
   isFirstMount: boolean,
 ): HTMLElement {
-  const barColorClass = metrics.reconnecting
-    ? 'bg-warning'
-    : 'bg-accent';
-
   const valueText = metrics.awaitingConfirmation
     ? `${metrics.percent} persen, menunggu konfirmasi penerima`
     : metrics.reconnecting
@@ -305,8 +285,7 @@ function renderProgressSection(
 
   const barFill = el('div', {
     className: [
-      'relative h-full rounded-full transition-[width,background-color] duration-300 ease-out',
-      barColorClass,
+      'pixel-progress-fill',
       metrics.awaitingConfirmation && !metrics.reconnecting
         ? 'transfer-bar-awaiting'
         : '',
@@ -315,13 +294,11 @@ function renderProgressSection(
       .join(' '),
     attrs: {
       'data-transfer-bar-fill': 'true',
+      'data-reconnecting': metrics.reconnecting ? 'true' : undefined,
     },
   });
   barFill.style.width = `${metrics.percent}%`;
 
-  // Bila DOM dibuat ulang di antara dua angka progres berbeda, mulai sesaat
-  // dari lebar sebelumnya lalu pindahkan ke lebar baru di frame berikutnya
-  // supaya transisi CSS terlihat halus (dihormati jika prefers-reduced-motion aktif).
   const shouldAnimateStep =
     !isFirstMount &&
     !prefersReducedMotion() &&
@@ -351,12 +328,12 @@ function renderProgressSection(
 
   return el(
     'div',
-    { className: 'space-y-2.5' },
+    { className: 'space-y-2' },
     el(
       'div',
       { className: 'flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1' },
       el('span', {
-        className: 'min-w-0 text-sm font-medium text-ink tabular-nums',
+        className: 'min-w-0 text-xs font-bold text-ink tabular-nums sm:text-[13px]',
         text: metrics.sizeProgressText,
         attrs: { 'data-transfer-bytes': 'true' },
       }),
@@ -370,7 +347,7 @@ function renderProgressSection(
     el(
       'div',
       {
-        className: 'h-2.5 w-full overflow-hidden rounded-full bg-surface-subtle',
+        className: 'pixel-progress-track',
         attrs: {
           role: 'progressbar',
           'aria-valuemin': 0,
@@ -385,7 +362,7 @@ function renderProgressSection(
     rightHintText
       ? el('p', {
           className: [
-            'text-right text-xs font-medium',
+            'text-right text-xs font-bold',
             metrics.reconnecting ? 'text-warning' : 'text-ink-muted',
           ].join(' '),
           text: rightHintText,
@@ -402,17 +379,14 @@ function renderMetricTile(
 ): HTMLElement {
   return el(
     'div',
-    {
-      className:
-        'min-w-0 rounded-xl border border-line bg-surface-subtle/50 px-3.5 py-2.5',
-    },
+    { className: 'pixel-card-inset min-w-0 px-3 py-2.5' },
     el('p', {
-      className: 'text-[11px] font-medium text-ink-subtle',
+      className: 'font-pixel text-[9.5px] font-bold text-ink-subtle uppercase',
       text: label,
     }),
     el('p', {
       className:
-        'mt-0.5 break-words font-mono text-[13px] leading-snug font-semibold text-ink tabular-nums sm:text-sm',
+        'mt-1 break-words font-mono text-[13px] leading-snug font-bold text-ink tabular-nums sm:text-sm',
       text: value,
       attrs: {
         [dataAttr]: 'true',
@@ -429,14 +403,10 @@ function renderMetricTile(
   );
 }
 
-/**
- * Menampilkan kartu kecepatan dan estimasi sisa waktu dengan lebar stabil
- * (`tabular-nums`) agar angka tidak bergeser/bergetar saat berubah.
- */
 function renderTelemetryGrid(metrics: NormalizedTransferDisplay): HTMLElement {
   return el(
     'div',
-    { className: 'grid grid-cols-1 gap-2.5 min-[360px]:grid-cols-2 sm:gap-3' },
+    { className: 'grid grid-cols-1 gap-2.5 min-[360px]:grid-cols-2' },
     renderMetricTile(
       'Kecepatan',
       metrics.speedText,
@@ -452,10 +422,6 @@ function renderTelemetryGrid(metrics: NormalizedTransferDisplay): HTMLElement {
   );
 }
 
-/**
- * Tombol pembatalan transfer yang mempertahankan fokus keyboard meskipun
- * `BeamAppController` melakukan re-render setiap pembaruan progres.
- */
 function createTransferCancelButton(onCancel: () => void): HTMLButtonElement {
   let cancelled = false;
   const labelNode = el('span', { text: 'Batalkan transfer' });
@@ -463,8 +429,7 @@ function createTransferCancelButton(onCancel: () => void): HTMLButtonElement {
   const button = el(
     'button',
     {
-      className:
-        'flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-line bg-surface px-4 py-2.5 text-sm font-medium text-ink-muted transition-colors hover:border-danger/30 hover:bg-danger-soft hover:text-danger disabled:cursor-not-allowed disabled:opacity-60',
+      className: 'pixel-btn pixel-btn-danger w-full text-[15px]',
       attrs: {
         type: 'button',
         'data-transfer-cancel': 'true',
@@ -474,8 +439,6 @@ function createTransferCancelButton(onCancel: () => void): HTMLButtonElement {
           uiContinuity.cancelButtonFocused = true;
         },
         blur: (event) => {
-          // Saat DOM diganti oleh controller, browser mengirim blur dengan relatedTarget === null.
-          // Jangan hapus penanda fokus dalam kasus tersebut agar fokus dapat dikembalikan.
           if (event.relatedTarget !== null) {
             uiContinuity.cancelButtonFocused = false;
           }
@@ -494,7 +457,6 @@ function createTransferCancelButton(onCancel: () => void): HTMLButtonElement {
     labelNode,
   );
 
-  // Kembalikan fokus ke tombol batal setelah elemen baru terpasang ke DOM.
   if (uiContinuity.cancelButtonFocused) {
     queueMicrotask(() => {
       if (
@@ -510,13 +472,6 @@ function createTransferCancelButton(onCancel: () => void): HTMLButtonElement {
   return button;
 }
 
-/**
- * Merender layar transfer file aktif (tahap 6 pada PRD bagian 4).
- *
- * Komponen ini murni membaca `state.transfer`, `state.role`, `state.offeredFile`,
- * dan `state.selectedFile`—tidak pernah mengakses WebRTC, WebSocket, maupun
- * membuat timer progres buatan.
- */
 export function createTransferringView(
   state: SessionState,
   callbacks: ActiveViewCallbacks,
@@ -528,11 +483,8 @@ export function createTransferringView(
   const safeFilename = getSafeDisplayFilename(file?.name);
   const metrics = normalizeTransferMetrics(state, false);
 
-  // Simpan persen terakhir untuk transisi halus pada pembaruan berikutnya.
   uiContinuity.lastPercent = metrics.percent;
 
-  // Umumkan perubahan status banner hanya saat berpindah kondisi agar screen
-  // reader tidak mengulangi pengumuman setiap 500 ms.
   const nextBannerKind: TransferUiContinuity['lastBannerKind'] =
     metrics.reconnecting
       ? 'reconnecting'
@@ -545,8 +497,8 @@ export function createTransferringView(
 
   const heading = getTransferHeading(state, metrics);
   const containerClass = isFirstMount
-    ? 'animate-view-enter space-y-5'
-    : 'space-y-5';
+    ? 'animate-view-enter space-y-4'
+    : 'space-y-4';
 
   return el(
     'div',
@@ -556,7 +508,7 @@ export function createTransferringView(
     },
     el(
       'div',
-      { className: 'space-y-2.5' },
+      { className: 'space-y-2' },
       el(
         'div',
         { className: 'flex flex-wrap items-center justify-between gap-2' },
@@ -564,10 +516,11 @@ export function createTransferringView(
         renderConnectionStatusPill(state, metrics),
       ),
       el('h1', {
-        className: 'text-[22px] font-semibold tracking-tight text-ink',
+        className: 'font-display text-[26px] leading-tight font-bold text-ink',
         text: heading,
       }),
     ),
+    renderMiniDeliveryStrip(state, metrics),
     renderTransferFileCard(
       safeFilename,
       metrics.totalBytes,

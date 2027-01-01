@@ -1,0 +1,237 @@
+/* ==========================================================================
+   BeamP2P Phase 13 — Cozy Retro Pixel Desktop Design Tokens
+   ========================================================================== */
+
+:root {
+  /* Core Palette Foundation */
+  --palette-sky: #70d6ff;
+  --palette-sky-deep: #48b9f0;
+  --palette-meadow: #8ed36a;
+  --palette-meadow-mid: #61b34a;
+  --palette-meadow-dark: #33793d;
+  --palette-butter: #ffd54a;
+  --palette-butter-light: #ffe785;
+  --palette-butter-deep: #e8b024;
+  --palette-cream: #fff4d6;
+  --palette-cream-soft: #fff9e8;
+  --palette-cream-shade: #e7dbc0;
+  --palette-periwinkle: #6778e8;
+  --palette-periwinkle-dark: #4c5dc9;
+  --palette-periwinkle-light: #8997f5;
+  --palette-navy: #171b4b;
+  --palette-navy-soft: #2e3468;
+  --palette-strawberry: #f87575;
+  --palette-strawberry-dark: #d94b4b;
+  --palette-strawberry-soft: #ffe6e6;
+  --palette-sunset: #f4a261;
+  --palette-sunset-dark: #cf722d;
+  --palette-sunset-soft: #fff0dc;
+
+  /* Border & Pixel Grid Metrics */
+  --pixel-unit: 3px;
+  --border-w: 3px;
+  --border-w-thin: 2px;
+  --shadow-offset: 6px;
+  --shadow-offset-sm: 3px;
+
+  /* Spacing Scale */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  /* Component Sizing */
+  --topbar-h: 58px;
+  --window-max-w: 540px;
+
+  /* Animation Timings */
+  --anim-fast: 120ms;
+  --anim-base: 220ms;
+  --anim-step-ease: steps(4, end);
+
+  /* Semantic Surface & Ink — DAY MODE (default) */
+  --canvas: #70d6ff;
+  --topbar-bg: #fff4d6;
+  --topbar-ink: #171b4b;
+  --window-bg: #fff4d6;
+  --window-body-bg: #fff7e2;
+  --surface: #fff9e8;
+  --surface-subtle: #efe3c4;
+  --surface-dropzone: #fffbe9;
+  --surface-dropzone-hover: #fff2c2;
+  --tab-inactive-bg: #ddd2ba;
+  --tab-inactive-ink: #3c3f63;
+  --titlebar-bg: #6778e8;
+  --titlebar-ink: #ffffff;
+  --titlebar-stripe: rgba(255, 255, 255, 0.78);
+  --line: #171b4b;
+  --line-muted: #9b927d;
+  --line-strong: #171b4b;
+  --ink: #171b4b;
+  --ink-muted: #394072;
+  --ink-subtle: #5a608a;
+  --shadow-color: #171b4b;
+  --focus-ring: #6778e8;
+  --focus-ring-halo: #ffd54a;
+
+  /* Semantic Action Tokens — DAY MODE */
+  --accent: #6778e8;
+  --accent-hover: #5364d8;
+  --accent-soft: #e3e7ff;
+  --cta-bg: #ffd54a;
+  --cta-hover: #ffe070;
+  --cta-bevel-light: #fff0a6;
+  --cta-bevel-dark: #e6a91c;
+  --cta-ink: #171b4b;
+  --success: #2a8540;
+  --success-bg: #8ed36a;
+  --success-soft: #dff5cf;
+  --warning: #a85413;
+  --warning-bg: #f4a261;
+  --warning-soft: #ffedd5;
+  --danger: #b82e2e;
+  --danger-bg: #f87575;
+  --danger-soft: #ffe3e3;
+
+  /* Landscape Palette — DAY MODE */
+  --sky-top: #46c2ff;
+  --sky-mid: #70d6ff;
+  --sky-bottom: #b9ecff;
+  --cloud-fill: #ffffff;
+  --cloud-shade: #bce8ff;
+  --mtn-far: #75a3ee;
+  --mtn-far-hi: #9bc0fb;
+  --mtn-mid: #4e80d6;
+  --mtn-mid-hi: #6d9ee8;
+  --tree-dark: #1d5746;
+  --tree-mid: #2a7852;
+  --tree-light: #49a45f;
+  --grass-top: #a4df72;
+  --grass-mid: #8ed36a;
+  --grass-dark: #5ca847;
+  --grass-shadow: #33793d;
+  --dirt-top: #b87c52;
+  --dirt-dark: #7d4f38;
+  --water-deep: #329be0;
+  --water-mid: #4db8f5;
+  --water-light: #8ee0ff;
+  --water-sparkle: #ffffff;
+  --arc-dot: #ffd54a;
+  --arc-star: #ffd54a;
+  --crt-glow: transparent;
+  --crt-screen: #1b2254;
+  --crt-face: #d9eeff;
+}
+
+/* ==========================================================================
+   NIGHT MODE — Cozy Moonlit Countryside & Glowing CRT Monitors
+   ========================================================================== */
+[data-theme="night"] {
+  --canvas: #12173c;
+  --topbar-bg: #1e2352;
+  --topbar-ink: #fff4d6;
+  --window-bg: #242a5c;
+  --window-body-bg: #1c214d;
+  --surface: #282f68;
+  --surface-subtle: #181c42;
+  --surface-dropzone: #191f48;
+  --surface-dropzone-hover: #242c63;
+  --tab-inactive-bg: #171b40;
+  --tab-inactive-ink: #b2bce8;
+  --titlebar-bg: #4854b8;
+  --titlebar-ink: #fff4d6;
+  --titlebar-stripe: rgba(255, 244, 214, 0.7);
+  --line: #0c0e29;
+  --line-muted: #58639f;
+  --line-strong: #94a1e8;
+  --ink: #fff4d6;
+  --ink-muted: #ced6f8;
+  --ink-subtle: #9ba8dc;
+  --shadow-color: #090b20;
+  --focus-ring: #ffd54a;
+  --focus-ring-halo: #6778e8;
+
+  /* Semantic Action Tokens — NIGHT MODE */
+  --accent: #7a8af5;
+  --accent-hover: #8f9eff;
+  --accent-soft: #2e3775;
+  --cta-bg: #ffd54a;
+  --cta-hover: #ffe178;
+  --cta-bevel-light: #fff0a8;
+  --cta-bevel-dark: #c98f16;
+  --cta-ink: #171b4b;
+  --success: #8ed36a;
+  --success-bg: #58a649;
+  --success-soft: #1d3c2d;
+  --warning: #f9b572;
+  --warning-bg: #d9823e;
+  --warning-soft: #3d2c20;
+  --danger: #ff9494;
+  --danger-bg: #d65555;
+  --danger-soft: #43202a;
+
+  /* Landscape Palette — NIGHT MODE */
+  --sky-top: #0d1130;
+  --sky-mid: #1a2254;
+  --sky-bottom: #2f3878;
+  --cloud-fill: #3e4884;
+  --cloud-shade: #283063;
+  --mtn-far: #2a2f63;
+  --mtn-far-hi: #3f4785;
+  --mtn-mid: #1e234d;
+  --mtn-mid-hi: #2f3669;
+  --tree-dark: #0e242c;
+  --tree-mid: #173a3d;
+  --tree-light: #25584f;
+  --grass-top: #2c5b47;
+  --grass-mid: #23493a;
+  --grass-dark: #18342c;
+  --grass-shadow: #102421;
+  --dirt-top: #4b3840;
+  --dirt-dark: #2f222a;
+  --water-deep: #142b5e;
+  --water-mid: #1e4280;
+  --water-light: #4176ba;
+  --water-sparkle: #ffe785;
+  --arc-dot: #ffd54a;
+  --arc-star: #ffe785;
+  --crt-glow: rgba(112, 214, 255, 0.35);
+  --crt-screen: #1b3668;
+  --crt-face: #9ee8ff;
+}
+
+@theme {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-subtle: var(--surface-subtle);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-ink-subtle: var(--ink-subtle);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-soft: var(--accent-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-butter: #ffd54a;
+  --color-cream: #fff4d6;
+  --color-periwinkle: #6778e8;
+  --color-navy: #171b4b;
+  --color-sky: #70d6ff;
+  --color-meadow: #8ed36a;
+  --color-strawberry: #f87575;
+  --color-sunset: #f4a261;
+
+  --font-display: "Pixelify Sans", "IBM Plex Mono", monospace;
+  --font-pixel: "Silkscreen", "Pixelify Sans", monospace;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-sans: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}

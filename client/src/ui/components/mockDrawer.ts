@@ -3,8 +3,7 @@ import { el } from '../dom.ts';
 import { icons } from '../icons.ts';
 
 /**
- * Panel terpisah untuk meninjau semua state UI dengan data mock (Phase 3).
- * Diberi penanda visual jelas agar tidak tertukar dengan alur produksi.
+ * Panel terpisah untuk meninjau semua state UI dengan data mock (hanya saat VITE_MOCK_MODE=true).
  */
 export function createMockDrawer(
   presets: ReadonlyArray<MockStatePreset>,
@@ -21,7 +20,7 @@ export function createMockDrawer(
       'div',
       { className: 'space-y-2' },
       el('p', {
-        className: 'text-[11px] font-semibold tracking-wider text-ink-subtle uppercase',
+        className: 'font-pixel text-[10px] tracking-wider text-ink-subtle uppercase',
         text: title,
       }),
       el(
@@ -31,10 +30,10 @@ export function createMockDrawer(
           const isActive = preset.id === activePresetId;
           return el('button', {
             className: [
-              'rounded-lg border px-2.5 py-1 text-[11.5px] font-medium transition-colors',
+              'border-2 border-line px-2.5 py-1 text-[11px] font-semibold transition-colors',
               isActive
-                ? 'border-accent bg-accent-soft text-accent'
-                : 'border-line bg-surface text-ink-muted hover:border-line-strong hover:text-ink',
+                ? 'bg-butter text-navy shadow-[2px_2px_0_var(--shadow-color)]'
+                : 'bg-surface text-ink-muted hover:bg-accent-soft hover:text-ink',
             ].join(' '),
             text: preset.label,
             attrs: {
@@ -53,7 +52,7 @@ export function createMockDrawer(
     'button',
     {
       className:
-        'flex min-h-[42px] w-full items-center justify-between gap-2 px-4 py-2.5 text-left text-xs font-medium text-ink-muted transition-colors hover:text-ink',
+        'flex min-h-[42px] w-full items-center justify-between gap-2 px-4 py-2 text-left text-xs font-semibold text-ink hover:bg-accent-soft',
       attrs: {
         type: 'button',
         'aria-expanded': String(isOpen),
@@ -68,7 +67,7 @@ export function createMockDrawer(
       el('span', { text: 'Panel Pratinjau UI · Data Mock' }),
     ),
     el('span', {
-      className: 'text-[11px] text-ink-subtle',
+      className: 'font-pixel text-[10px] text-ink-subtle uppercase',
       text: isOpen ? 'Tutup' : 'Pilih state',
     }),
   );
@@ -77,7 +76,7 @@ export function createMockDrawer(
     ? el(
         'div',
         {
-          className: 'space-y-3.5 border-t border-dashed border-line px-4 pt-3 pb-4',
+          className: 'space-y-3 border-t-3 border-dashed border-line px-4 pt-3 pb-4',
           attrs: { id: contentId },
         },
         el('p', {
@@ -93,7 +92,7 @@ export function createMockDrawer(
     'aside',
     {
       className:
-        'mx-auto mt-6 w-full max-w-[540px] rounded-2xl border border-dashed border-line-strong bg-surface/75',
+        'mt-3 w-full max-w-[540px] border-3 border-dashed border-line bg-surface shadow-[4px_4px_0_var(--shadow-color)]',
       attrs: { 'aria-label': 'Panel pratinjau state UI dengan data mock' },
     },
     toggleBtn,

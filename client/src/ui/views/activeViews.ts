@@ -8,6 +8,10 @@ import {
 import { createQrCodeElement } from '../components/qrCode.ts';
 import { el } from '../dom.ts';
 import { icons } from '../icons.ts';
+import {
+  createCrtComputerSprite,
+  createPixelPacket,
+} from '../pixelArt/sprites.ts';
 import { copyWithFallback } from '../utils/clipboard.ts';
 import { getSafeDisplayFilename } from '../utils/transferFormat.ts';
 import {
@@ -47,8 +51,7 @@ function createCancelButton(onCancel: () => void, label = 'Batalkan'): HTMLEleme
   const btn = el(
     'button',
     {
-      className:
-        'flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-line bg-surface px-4 py-2.5 text-sm font-medium text-ink-muted transition-colors hover:border-line-strong hover:bg-surface-subtle hover:text-ink disabled:cursor-not-allowed disabled:opacity-60',
+      className: 'pixel-btn pixel-btn-secondary w-full text-[15px]',
       attrs: { type: 'button' },
       on: {
         click: () => {
@@ -71,10 +74,10 @@ function renderRoomCodePill(roomCode: string): HTMLElement {
     'span',
     {
       className:
-        'inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface-subtle px-2.5 py-1 font-mono text-xs font-semibold text-ink tabular-nums',
+        'inline-flex items-center gap-1.5 border-2 border-line bg-surface-subtle px-2.5 py-1 font-mono text-xs font-bold text-ink tabular-nums',
       attrs: { 'aria-label': `Kode ruang ${spokenDigits(roomCode)}` },
     },
-    el('span', { className: 'font-sans font-normal text-ink-subtle', text: 'Ruang' }),
+    el('span', { className: 'font-pixel text-[9.5px] text-ink-subtle uppercase', text: 'Ruang' }),
     el('span', { text: formatCodeDisplay(roomCode) }),
   );
 }
@@ -86,16 +89,16 @@ function renderSelectedFilePill(state: SessionState): HTMLElement | null {
     'div',
     {
       className:
-        'flex items-center gap-2 rounded-xl border border-line bg-surface-subtle/60 px-3 py-2 text-xs text-ink-muted',
+        'pixel-card flex items-center gap-2.5 px-3 py-2 text-xs text-ink-muted',
     },
-    icons.file('h-3.5 w-3.5 shrink-0 text-ink-subtle'),
+    icons.file('h-4 w-4 shrink-0 text-accent'),
     el('span', {
-      className: 'min-w-0 flex-1 truncate font-medium text-ink',
+      className: 'min-w-0 flex-1 truncate font-bold text-ink',
       text: safeName,
       attrs: { title: safeName },
     }),
     el('span', {
-      className: 'shrink-0 tabular-nums',
+      className: 'shrink-0 font-mono font-semibold tabular-nums',
       text: formatBinarySize(state.selectedFile.size),
     }),
   );
@@ -113,26 +116,23 @@ function createWaitingView(
     return el(
       'div',
       {
-        className: 'animate-view-enter space-y-6 py-4 text-center',
+        className: 'animate-view-enter space-y-5 py-3 text-center',
         attrs: { role: 'status', 'aria-busy': 'true' },
       },
       el(
         'div',
-        {
-          className:
-            'mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-accent-soft text-accent',
-        },
-        el('div', { className: 'animate-spin-slow' }, icons.loader('w-6 h-6')),
+        { className: 'mx-auto flex justify-center' },
+        createCrtComputerSprite('waiting', { className: 'h-20 w-24 pixel-art' }),
       ),
       el(
         'div',
         { className: 'space-y-2' },
         el('h1', {
-          className: 'text-xl font-semibold tracking-tight text-ink',
+          className: 'font-display text-2xl font-bold text-ink',
           text: 'Bergabung ke ruang...',
         }),
         el('p', {
-          className: 'mx-auto max-w-[36ch] text-sm leading-relaxed text-ink-muted',
+          className: 'mx-auto max-w-[36ch] text-[13px] leading-relaxed text-ink-muted',
           text: hasValidCode
             ? 'Menghubungkan ke server signaling dan menunggu konfirmasi ketersediaan ruang.'
             : 'Menunggu konfirmasi server untuk ruang yang dipilih.',
@@ -150,26 +150,23 @@ function createWaitingView(
     return el(
       'div',
       {
-        className: 'animate-view-enter space-y-6 py-4 text-center',
+        className: 'animate-view-enter space-y-5 py-3 text-center',
         attrs: { role: 'status', 'aria-busy': 'true' },
       },
       el(
         'div',
-        {
-          className:
-            'mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-accent-soft text-accent',
-        },
-        el('div', { className: 'animate-spin-slow' }, icons.loader('w-6 h-6')),
+        { className: 'mx-auto flex justify-center' },
+        createCrtComputerSprite('waiting', { className: 'h-20 w-24 pixel-art' }),
       ),
       el(
         'div',
         { className: 'space-y-1.5' },
         el('h1', {
-          className: 'text-xl font-semibold tracking-tight text-ink',
+          className: 'font-display text-2xl font-bold text-ink',
           text: 'Membuat ruang...',
         }),
         el('p', {
-          className: 'mx-auto max-w-[36ch] text-sm leading-relaxed text-ink-muted',
+          className: 'mx-auto max-w-[36ch] text-[13px] leading-relaxed text-ink-muted',
           text: 'Menghubungi server signaling untuk membuat kode ruang enam digit yang unik.',
         }),
       ),
@@ -183,26 +180,23 @@ function createWaitingView(
     return el(
       'div',
       {
-        className: 'animate-view-enter space-y-5 py-4 text-center',
+        className: 'animate-view-enter space-y-5 py-3 text-center',
         attrs: { role: 'alert' },
       },
       el(
         'div',
-        {
-          className:
-            'mx-auto flex h-13 w-13 items-center justify-center rounded-2xl bg-danger-soft text-danger',
-        },
-        icons.alert('w-6 h-6'),
+        { className: 'mx-auto flex justify-center' },
+        createCrtComputerSprite('error', { className: 'h-20 w-24 pixel-art' }),
       ),
       el(
         'div',
         { className: 'space-y-1.5' },
         el('h1', {
-          className: 'text-xl font-semibold tracking-tight text-ink',
+          className: 'font-display text-2xl font-bold text-ink',
           text: 'Kode ruang tidak tersedia',
         }),
         el('p', {
-          className: 'text-sm leading-relaxed text-ink-muted',
+          className: 'text-[13px] leading-relaxed text-ink-muted',
           text: 'Server mengembalikan kode ruang yang tidak valid. Batalkan lalu buat ruang baru.',
         }),
       ),
@@ -214,7 +208,7 @@ function createWaitingView(
   const roomCode = state.roomCode;
   const codeTextNode = el('p', {
     className:
-      'font-mono text-[28px] leading-none font-bold tracking-[0.18em] text-ink tabular-nums sm:text-[36px] sm:tracking-[0.2em]',
+      'font-mono text-[28px] leading-none font-bold tracking-[0.16em] text-ink tabular-nums sm:text-[36px] sm:tracking-[0.18em]',
     text: formatCodeDisplay(roomCode),
     attrs: { 'aria-label': `Kode ruang ${spokenDigits(roomCode)}` },
   });
@@ -228,8 +222,7 @@ function createWaitingView(
   const copyBtn = el(
     'button',
     {
-      className:
-        'inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink-muted transition-colors hover:border-line-strong hover:text-ink',
+      className: 'pixel-btn pixel-btn-primary min-h-[38px] px-3 py-1.5 text-[14px]',
       attrs: { type: 'button' },
       on: {
         click: async () => {
@@ -262,7 +255,7 @@ function createWaitingView(
     ttlSeconds !== null && ttlSeconds <= 60
       ? el('p', {
           className: [
-            'text-center text-xs font-medium',
+            'text-center text-xs font-bold',
             ttlSeconds <= 15 ? 'text-danger' : 'text-warning',
           ].join(' '),
           text:
@@ -278,8 +271,7 @@ function createWaitingView(
     ? el(
         'button',
         {
-          className:
-            'flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-accent-soft px-4 py-2.5 text-sm font-medium text-accent transition-colors hover:bg-accent/15 disabled:cursor-not-allowed disabled:opacity-60',
+          className: 'pixel-btn pixel-btn-accent w-full text-[15px]',
           attrs: { type: 'button' },
           on: {
             click: (event) => {
@@ -298,70 +290,69 @@ function createWaitingView(
 
   return el(
     'div',
-    { className: 'animate-view-enter space-y-5' },
+    { className: 'animate-view-enter space-y-4' },
     el(
       'div',
-      { className: 'flex flex-col items-center space-y-2 text-center' },
+      { className: 'flex flex-col items-center space-y-1.5 text-center' },
       el(
         'span',
         {
-          className:
-            'inline-flex items-center gap-2 rounded-full border border-accent/20 bg-accent-soft px-3 py-1 text-[11.5px] font-medium text-accent',
+          className: 'pixel-badge bg-butter text-navy',
           attrs: { role: 'status' },
         },
         el('span', {
-          className: 'animate-status-dot h-2 w-2 rounded-full bg-accent',
+          className: 'animate-status-dot h-2 w-2 bg-navy',
           attrs: { 'aria-hidden': 'true' },
         }),
         el('span', { text: 'Menunggu penerima' }),
       ),
       el('h1', {
-        className: 'text-[22px] font-semibold tracking-tight text-ink',
+        className: 'font-display text-[26px] leading-tight font-bold text-ink',
         text: 'Bagikan kode ruang',
       }),
       el('p', {
-        className: 'text-sm text-ink-muted',
+        className: 'text-[13px] text-ink-muted',
         text: 'Pindai QR atau masukkan enam digit di tab Terima.',
       }),
     ),
     el(
       'div',
-      { className: 'flex flex-col items-center gap-4' },
+      { className: 'flex flex-col items-center gap-3.5' },
       createQrCodeElement(roomCode),
       el(
         'div',
-        { className: 'flex flex-col items-center gap-2.5' },
+        { className: 'pixel-card-inset w-full px-4 py-3 text-center' },
         codeTextNode,
-        el(
-          'div',
-          { className: 'flex flex-wrap items-center justify-center gap-2' },
-          copyBtn,
-          el(
-            'span',
-            {
-              className:
-                'inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-transparent bg-surface-subtle px-2.5 py-1.5 text-xs font-medium text-ink-muted tabular-nums transition-colors',
-              attrs: {
-                'data-ttl-badge': 'true',
-                'data-ttl-state': ttlState,
-                'aria-label': 'Sisa waktu kedaluwarsa ruang',
-              },
-            },
-            icons.clock('w-3.5 h-3.5 shrink-0'),
-            el('span', { className: 'sr-only', text: 'Berlaku selama ' }),
-            el('span', {
-              text: ttlDisplay,
-              attrs: { 'data-ttl-value': 'true' },
-            }),
-          ),
-        ),
-        ttlWarningNote,
       ),
+      el(
+        'div',
+        { className: 'flex flex-wrap items-center justify-center gap-2' },
+        copyBtn,
+        el(
+          'span',
+          {
+            className:
+              'inline-flex min-h-[38px] items-center gap-1.5 border-2 border-line bg-surface px-3 py-1.5 font-mono text-xs font-bold text-ink tabular-nums shadow-[2px_2px_0_var(--shadow-color)]',
+            attrs: {
+              'data-ttl-badge': 'true',
+              'data-ttl-state': ttlState,
+              'aria-label': 'Sisa waktu kedaluwarsa ruang',
+            },
+          },
+          icons.clock('w-3.5 h-3.5 shrink-0'),
+          el('span', { className: 'sr-only', text: 'Berlaku selama ' }),
+          el('span', {
+            text: ttlDisplay,
+            attrs: { 'data-ttl-value': 'true' },
+          }),
+        ),
+      ),
+      ttlWarningNote,
     ),
     renderSelectedFilePill(state),
     el(
       'div',
-      { className: 'space-y-2.5 pt-1' },
+      { className: 'space-y-2 pt-0.5' },
       mockJoinBtn,
       createCancelButton(callbacks.onCancel, 'Batalkan ruang'),
     ),
@@ -374,11 +365,6 @@ export interface ConnectingStageStep {
   readonly status: 'done' | 'active' | 'pending';
 }
 
-/**
- * Menghasilkan daftar langkah ringkas dari `state.connectionStage` yang nyata.
- * Mengembalikan array kosong bila tahap tidak tersedia (mis. mode mock) agar UI
- * tidak pernah mengarang progres koneksi.
- */
 export function getConnectingStageSteps(
   stage: SessionState['connectionStage'],
 ): ReadonlyArray<ConnectingStageStep> {
@@ -417,8 +403,7 @@ function renderConnectingStageList(
   return el(
     'ol',
     {
-      className:
-        'mx-auto grid w-full max-w-[360px] grid-cols-3 gap-2 text-center',
+      className: 'mx-auto grid w-full grid-cols-3 gap-2 text-center',
       attrs: {
         'aria-label': 'Tahap koneksi WebRTC',
         'data-connection-stages': 'true',
@@ -427,10 +412,10 @@ function renderConnectingStageList(
     ...steps.map((step) => {
       const chipClass =
         step.status === 'done'
-          ? 'border-success/25 bg-success-soft text-success'
+          ? 'bg-[#8ED36A] text-[#171B4B]'
           : step.status === 'active'
-            ? 'border-accent/25 bg-accent-soft text-accent'
-            : 'border-line bg-surface-subtle/60 text-ink-subtle';
+            ? 'bg-butter text-navy'
+            : 'bg-surface-subtle text-ink-subtle';
       const statusText =
         step.status === 'done'
           ? 'selesai'
@@ -440,7 +425,7 @@ function renderConnectingStageList(
       return el(
         'li',
         {
-          className: `min-w-0 rounded-xl border px-2 py-2 text-[11px] font-medium ${chipClass}`,
+          className: `min-w-0 border-2 border-line px-2 py-2 font-pixel text-[10px] font-bold uppercase ${chipClass}`,
           attrs: {
             'aria-current': step.status === 'active' ? 'step' : undefined,
             'data-stage-id': step.id,
@@ -524,40 +509,40 @@ function createConnectingView(
     ? []
     : getConnectingStageSteps(state.connectionStage);
 
-  const visual = content.isConnected
-    ? el(
-        'div',
-        {
-          className:
-            'mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-success-soft text-success',
-        },
-        icons.checkCircle('h-7 w-7'),
-      )
-    : el(
-        'div',
-        { className: 'relative mx-auto flex h-16 w-16 items-center justify-center' },
-        el('div', {
-          className: 'animate-pulse-ring absolute inset-0 rounded-full bg-accent/15',
-          attrs: { 'aria-hidden': 'true' },
-        }),
-        el(
-          'div',
-          {
-            className:
-              'relative flex h-12 w-12 items-center justify-center rounded-2xl bg-accent-soft text-accent',
-          },
-          el('div', { className: 'animate-spin-slow' }, icons.loader('w-5 h-5')),
-        ),
-      );
+  const computerMood = content.isConnected ? 'completed' : 'connecting';
+  const visual = el(
+    'div',
+    { className: 'mini-transfer-strip' },
+    createCrtComputerSprite(computerMood, {
+      facing: 'right',
+      className: 'h-12 w-14 pixel-art shrink-0',
+    }),
+    el(
+      'div',
+      { className: 'mini-transfer-track' },
+      el('div', { className: 'mini-transfer-line' }),
+      !content.isConnected
+        ? el(
+            'div',
+            { className: 'mini-packet', attrs: { 'data-dir': 'send' } },
+            createPixelPacket(),
+          )
+        : null,
+    ),
+    createCrtComputerSprite(computerMood, {
+      facing: 'left',
+      className: 'h-12 w-14 pixel-art shrink-0',
+    }),
+  );
 
   const badgeClass = content.isConnected
-    ? 'inline-flex items-center gap-1.5 rounded-full border border-success/25 bg-success-soft px-3 py-1 text-[11.5px] font-medium text-success'
-    : 'inline-flex items-center gap-1.5 rounded-full border border-accent/20 bg-accent-soft px-3 py-1 text-[11.5px] font-medium text-accent';
+    ? 'pixel-badge bg-[#8ED36A] text-[#171B4B]'
+    : 'pixel-badge bg-accent-soft text-ink';
 
   return el(
     'div',
     {
-      className: 'animate-view-enter space-y-5 py-3 text-center',
+      className: 'animate-view-enter space-y-4 py-2 text-center',
       attrs: { role: 'status', 'aria-busy': content.isConnected ? 'false' : 'true' },
     },
     visual,
@@ -571,11 +556,11 @@ function createConnectingView(
         el('span', { text: content.badge }),
       ),
       el('h1', {
-        className: 'text-xl font-semibold tracking-tight text-ink',
+        className: 'font-display text-2xl font-bold text-ink',
         text: content.heading,
       }),
       el('p', {
-        className: 'max-w-[38ch] text-sm leading-relaxed text-ink-muted',
+        className: 'max-w-[38ch] text-[13px] leading-relaxed text-ink-muted',
         text: content.description,
       }),
       hasValidCode && state.roomCode
@@ -611,8 +596,7 @@ function createHandshakingView(
     const rejectBtn = el(
       'button',
       {
-        className:
-          'min-h-[44px] rounded-xl border border-line bg-surface px-4 py-2.5 text-sm font-medium text-ink-muted transition-colors hover:border-danger/30 hover:bg-danger-soft hover:text-danger disabled:cursor-not-allowed disabled:opacity-50',
+        className: 'pixel-btn pixel-btn-danger text-[15px]',
         attrs: { type: 'button' },
       },
       el('span', { text: 'Tidak cocok' }),
@@ -620,8 +604,7 @@ function createHandshakingView(
     const approveBtn = el(
       'button',
       {
-        className:
-          'min-h-[44px] rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-white shadow-button transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50',
+        className: 'pixel-btn pixel-btn-primary text-[15px]',
         attrs: { type: 'button' },
       },
       el('span', { text: 'Kode cocok, lanjut' }),
@@ -642,7 +625,7 @@ function createHandshakingView(
 
     actions = el(
       'div',
-      { className: 'space-y-3' },
+      { className: 'space-y-2.5' },
       el(
         'div',
         { className: 'grid grid-cols-1 gap-2.5 sm:grid-cols-2' },
@@ -654,15 +637,15 @@ function createHandshakingView(
   } else {
     actions = el(
       'div',
-      { className: 'space-y-3' },
+      { className: 'space-y-2.5' },
       el(
         'div',
         {
           className:
-            'rounded-xl bg-surface-subtle px-3.5 py-2.5 text-center text-xs leading-relaxed text-ink-muted',
+            'pixel-card px-3.5 py-2.5 text-center text-xs leading-relaxed text-ink-muted',
         },
         el('p', {
-          className: 'font-medium text-ink',
+          className: 'font-bold text-ink',
           text: 'Menunggu konfirmasi pengirim.',
         }),
         el('p', {
@@ -676,7 +659,7 @@ function createHandshakingView(
 
   return el(
     'div',
-    { className: 'animate-view-enter space-y-5' },
+    { className: 'animate-view-enter space-y-4' },
     el(
       'div',
       { className: 'flex flex-col items-center space-y-2 text-center' },
@@ -684,37 +667,36 @@ function createHandshakingView(
         'div',
         {
           className:
-            'flex h-12 w-12 items-center justify-center rounded-2xl bg-accent-soft text-accent',
+            'flex h-12 w-12 items-center justify-center border-3 border-line bg-accent text-white shadow-[3px_3px_0_var(--shadow-color)]',
         },
         icons.shield('w-6 h-6'),
       ),
       el('h1', {
-        className: 'text-[22px] font-semibold tracking-tight text-ink',
+        className: 'font-display text-[26px] leading-tight font-bold text-ink',
         text: 'Cocokkan kode verifikasi.',
       }),
       el('p', {
-        className: 'max-w-[40ch] text-sm leading-relaxed text-ink-muted',
-        text: 'Bandingkan kedua layar atau gunakan panggilan tepercaya. Kode verifikasi ini berbeda dari kode ruang 6 digit dan tidak melewati server signaling.',
+        className: 'max-w-[40ch] text-[13px] leading-relaxed text-ink-muted',
+        text: 'Bandingkan kedua layar atau gunakan panggilan tepercaya. Kode ini berbeda dari kode ruang 6 digit.',
       }),
     ),
     el(
       'div',
       {
-        className:
-          'rounded-2xl border border-line bg-surface-subtle/65 px-4 py-5 text-center',
+        className: 'pixel-card-inset px-4 py-4 text-center',
       },
       el('p', {
-        className: 'text-[11px] font-semibold tracking-wider text-ink-subtle uppercase',
+        className: 'font-pixel text-[10px] font-bold tracking-wider text-ink-subtle uppercase',
         text: 'Kode verifikasi DTLS',
       }),
       el('p', {
         className:
-          'mt-2 font-mono text-[24px] font-bold tracking-[0.12em] text-ink tabular-nums sm:text-[32px] sm:tracking-[0.14em]',
+          'mt-2 font-mono text-[26px] font-bold tracking-[0.12em] text-ink tabular-nums sm:text-[32px] sm:tracking-[0.14em]',
         text: verifyCode,
       }),
       state.effectiveMaxBytes !== null
         ? el('p', {
-            className: 'mt-2 text-xs text-ink-subtle tabular-nums',
+            className: 'mt-2 text-xs font-medium text-ink-subtle tabular-nums',
             text: `Batas efektif sesi: ${formatBinarySize(state.effectiveMaxBytes)}`,
           })
         : null,
@@ -737,31 +719,27 @@ function createWaitingApprovalView(
   const safeFileName = file ? getSafeDisplayFilename(file.name) : null;
   const safeFileMime = file ? sanitizeMimeType(file.mime) : null;
 
-  // Phase 6B: setelah Accept, tampilkan status disetujui tanpa simulasi transfer atau progress palsu.
   if (state.approvalAccepted) {
     return el(
       'div',
       {
-        className: 'animate-view-enter space-y-5 text-center',
+        className: 'animate-view-enter space-y-4 text-center',
         attrs: { role: 'status' },
       },
       el(
         'div',
-        {
-          className:
-            'mx-auto flex h-13 w-13 items-center justify-center rounded-2xl bg-success-soft text-success',
-        },
-        icons.checkCircle('h-7 w-7'),
+        { className: 'mx-auto flex justify-center' },
+        createCrtComputerSprite('completed', { className: 'h-20 w-24 pixel-art' }),
       ),
       el(
         'div',
         { className: 'space-y-1.5' },
         el('h1', {
-          className: 'text-[22px] font-semibold tracking-tight text-ink',
+          className: 'font-display text-2xl font-bold text-ink',
           text: 'File diterima untuk ditransfer.',
         }),
         el('p', {
-          className: 'mx-auto max-w-[38ch] text-sm leading-relaxed text-ink-muted',
+          className: 'mx-auto max-w-[38ch] text-[13px] leading-relaxed text-ink-muted',
           text: 'File telah disetujui. Menyiapkan transfer file...',
         }),
       ),
@@ -769,15 +747,14 @@ function createWaitingApprovalView(
         ? el(
             'div',
             {
-              className:
-                'mx-auto flex max-w-full items-center gap-3 rounded-xl border border-line bg-surface-subtle/60 px-3.5 py-2.5 text-left',
+              className: 'pixel-card flex items-center gap-3 px-3.5 py-2.5 text-left',
             },
             icons.file('h-4 w-4 shrink-0 text-success'),
             el(
               'div',
               { className: 'min-w-0 flex-1' },
               el('p', {
-                className: 'break-words text-sm font-medium text-ink',
+                className: 'break-words text-sm font-bold text-ink',
                 text: safeFileName ?? 'download.bin',
               }),
               el('p', {
@@ -790,8 +767,7 @@ function createWaitingApprovalView(
       el(
         'button',
         {
-          className:
-            'flex min-h-[46px] w-full items-center justify-center rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-white shadow-button transition-colors hover:bg-accent-hover',
+          className: 'pixel-btn pixel-btn-primary w-full',
           attrs: { type: 'button' },
           on: { click: callbacks.onCloseAccepted },
         },
@@ -803,24 +779,21 @@ function createWaitingApprovalView(
   if (state.role === 'sender') {
     return el(
       'div',
-      { className: 'animate-view-enter space-y-6 py-3 text-center' },
+      { className: 'animate-view-enter space-y-5 py-2 text-center' },
       el(
         'div',
-        {
-          className:
-            'mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-warning-soft text-warning',
-        },
-        el('div', { className: 'animate-spin-slow' }, icons.loader('w-5 h-5')),
+        { className: 'mx-auto flex justify-center' },
+        createCrtComputerSprite('waiting_approval', { className: 'h-20 w-24 pixel-art' }),
       ),
       el(
         'div',
         { className: 'space-y-1.5' },
         el('h1', {
-          className: 'text-xl font-semibold tracking-tight text-ink',
+          className: 'font-display text-2xl font-bold text-ink',
           text: 'Menunggu persetujuan penerima.',
         }),
         el('p', {
-          className: 'text-sm leading-relaxed text-ink-muted',
+          className: 'text-[13px] leading-relaxed text-ink-muted',
           text: 'Pengiriman belum dimulai. Tidak ada byte isi file yang dikirim sebelum penerima menyetujui.',
         }),
       ),
@@ -828,17 +801,16 @@ function createWaitingApprovalView(
         ? el(
             'div',
             {
-              className:
-                'mx-auto flex max-w-full items-center gap-3 rounded-xl border border-line bg-surface-subtle/60 px-3.5 py-2.5 text-left',
+              className: 'pixel-card flex items-center gap-3 px-3.5 py-2.5 text-left',
             },
-            icons.file('h-4 w-4 shrink-0 text-ink-subtle'),
+            icons.file('h-4 w-4 shrink-0 text-accent'),
             el('span', {
-              className: 'min-w-0 flex-1 truncate text-sm font-medium text-ink',
+              className: 'min-w-0 flex-1 truncate text-sm font-bold text-ink',
               text: safeFileName ?? 'download.bin',
               attrs: { title: safeFileName ?? 'download.bin' },
             }),
             el('span', {
-              className: 'shrink-0 text-xs text-ink-muted tabular-nums',
+              className: 'shrink-0 font-mono text-xs font-semibold text-ink-muted tabular-nums',
               text: formatBinarySize(file.size),
             }),
           )
@@ -851,8 +823,7 @@ function createWaitingApprovalView(
   const declineBtn = el(
     'button',
     {
-      className:
-        'min-h-[46px] rounded-xl border border-line bg-surface px-4 py-3 text-sm font-medium text-ink transition-colors hover:border-danger/30 hover:bg-danger-soft hover:text-danger disabled:cursor-not-allowed disabled:opacity-50',
+      className: 'pixel-btn pixel-btn-danger text-[16px]',
       attrs: {
         type: 'button',
         disabled: localLocked ? true : undefined,
@@ -863,8 +834,7 @@ function createWaitingApprovalView(
   const acceptBtn = el(
     'button',
     {
-      className:
-        'min-h-[46px] rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-white shadow-button transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50',
+      className: 'pixel-btn pixel-btn-success text-[16px]',
       attrs: {
         type: 'button',
         disabled: localLocked ? true : undefined,
@@ -892,26 +862,23 @@ function createWaitingApprovalView(
 
   return el(
     'div',
-    { className: 'animate-view-enter space-y-5' },
+    { className: 'animate-view-enter space-y-4' },
     el(
       'div',
-      { className: 'space-y-1' },
+      { className: 'space-y-1 text-center' },
       el('h1', {
-        className: 'text-[22px] font-semibold tracking-tight text-ink',
+        className: 'font-display text-[26px] leading-tight font-bold text-ink',
         text: 'Terima file ini?',
       }),
       el('p', {
-        className: 'text-sm text-ink-muted',
+        className: 'text-[13px] text-ink-muted',
         text: 'Periksa nama, ukuran, dan jenis file sebelum menerima.',
       }),
     ),
     file
       ? el(
           'div',
-          {
-            className:
-              'space-y-3 rounded-2xl border border-line bg-surface-subtle/65 p-4',
-          },
+          { className: 'pixel-card space-y-2.5 p-3.5' },
           el(
             'div',
             { className: 'flex items-start gap-3' },
@@ -919,7 +886,7 @@ function createWaitingApprovalView(
               'div',
               {
                 className:
-                  'flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-line bg-surface text-accent',
+                  'flex h-11 w-11 shrink-0 items-center justify-center border-2 border-line bg-butter text-navy',
               },
               icons.file('w-5 h-5'),
             ),
@@ -928,11 +895,11 @@ function createWaitingApprovalView(
               { className: 'min-w-0 flex-1' },
               el('p', {
                 className:
-                  'break-words [overflow-wrap:anywhere] text-sm font-semibold text-ink',
+                  'break-words [overflow-wrap:anywhere] text-sm font-bold text-ink',
                 text: safeFileName ?? 'download.bin',
               }),
               el('p', {
-                className: 'mt-1 text-xs text-ink-muted tabular-nums',
+                className: 'mt-1 text-xs font-medium text-ink-muted tabular-nums',
                 text: `${formatBinarySize(file.size)} · Tipe yang diklaim: ${safeFileMime ?? 'application/octet-stream'}`,
               }),
               el('p', {
@@ -947,7 +914,7 @@ function createWaitingApprovalView(
       'div',
       {
         className:
-          'flex items-start gap-2.5 rounded-xl border border-warning/20 bg-warning-soft px-3.5 py-2.5 text-xs leading-relaxed text-warning',
+          'flex items-start gap-2.5 border-2 border-line bg-warning-soft px-3.5 py-2.5 text-xs leading-relaxed font-medium text-warning',
         attrs: { role: 'note' },
       },
       icons.alert('mt-0.5 h-4 w-4 shrink-0'),
@@ -968,7 +935,6 @@ export function createActiveView(
   state: SessionState,
   callbacks: ActiveViewCallbacks,
 ): HTMLElement {
-  // Bersihkan pelacak kontinuitas layar transfer ketika tidak sedang di fase `transferring`.
   if (state.phase !== 'transferring') {
     resetTransferUiContinuity();
   }

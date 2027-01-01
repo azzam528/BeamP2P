@@ -187,7 +187,16 @@ test('audit statis: client/src bebas dari sink DOM XSS, storage persisten, conso
     const stripped = content
       .replace(/\/\*[\s\S]*?\*\//g, '')
       .replace(/\/\/.*$/gm, '');
+    const isThemeModule = file.replace(/\\/g, '/').endsWith('/src/ui/utils/theme.ts');
     for (const [label, regex] of forbiddenPatterns) {
+      if (isThemeModule && label === 'localStorage') {
+        // Phase 13: hanya preferensi tema ('day' | 'night') dengan satu kunci tetap yang diizinkan.
+        assert.match(stripped, /const THEME_STORAGE_KEY = 'beamp2p-theme';/);
+        assert.match(stripped, /return value === 'day' \|\| value === 'night';/);
+        assert.equal(/localStorage\.(?:setItem|getItem)\s*\(\s*['"](?!beamp2p-theme['"])/.test(stripped), false);
+        assert.equal(/\.clear\s*\(/.test(stripped), false);
+        continue;
+      }
       assert.equal(
         regex.test(stripped),
         false,

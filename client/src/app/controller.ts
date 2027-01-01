@@ -13,12 +13,22 @@ import type { SessionAction, SessionState } from '../session/types.ts';
 import { sanitizeFilename, sanitizeMimeType } from '../transfer/metadata.ts';
 import { formatBinarySize, formatCountdown } from '../transfer/metrics.ts';
 import { createHeader } from '../ui/components/header.ts';
+import { createHelpDialog, type HelpDialogController } from '../ui/components/helpDialog.ts';
+import { createLandscape, type LandscapeController } from '../ui/components/landscape.ts';
 import { createMockDrawer } from '../ui/components/mockDrawer.ts';
 import { createModeSwitch } from '../ui/components/modeSwitch.ts';
 import { createPrivacyNote } from '../ui/components/privacyNote.ts';
 import { createFlowStepper } from '../ui/components/stepper.ts';
+import { createWindowFrame } from '../ui/components/windowFrame.ts';
 import { clear, el } from '../ui/dom.ts';
 import { consumeJoinCodeFragment } from '../ui/utils/joinFragment.ts';
+import {
+  applyTheme,
+  initSceneVisibilityPause,
+  resolveInitialTheme,
+  toggleTheme,
+  type BeamTheme,
+} from '../ui/utils/theme.ts';
 import { isSafeBlobDownloadUrl } from '../ui/utils/transferFormat.ts';
 import { createActiveView } from '../ui/views/activeViews.ts';
 import { createIdleView } from '../ui/views/idleView.ts';
@@ -37,13 +47,21 @@ export class BeamAppController {
   private readonly root: HTMLElement;
   private readonly profile: DeviceProfile;
   private readonly liveRegion: HTMLElement;
+  private readonly landscape: LandscapeController;
+  private readonly helpDialog: HelpDialogController;
+  private readonly foregroundShell: HTMLElement;
   private readonly driver: MockSessionDriver | RoomDriver;
   private state: SessionState;
+  private theme: BeamTheme;
   private isMockDrawerOpen = false;
 
   constructor(root: HTMLElement) {
     this.root = root;
     this.profile = detectDeviceProfile();
+    this.theme = resolveInitialTheme();
+    applyTheme(this.theme);
+    initSceneVisibilityPause();
+
     const env = resolveEnv();
     this.state = createInitialState(this.profile.defaultMaxBytes, 'sender', env.mockMode);
     const dispatch = (action: SessionAction) => this.dispatch(action);
@@ -84,6 +102,18 @@ export class BeamAppController {
       attrs: { 'aria-live': 'polite', 'aria-atomic': 'true' },
     });
 
+    // Bangun latar lanskap pixel-art & dialog bantuan SEKALI saja agar
+    // pembaruan progres transfer (~500 ms) tidak pernah membangun ulang lanskap.
+    this.landscape = createLandscape();
+    this.helpDialog = createHelpDialog();
+    this.foregroundShell = el('div', { className: 'app-shell' });
+
+    clear(this.root);
+    this.root.appendChild(this.landscape.element);
+    this.root.appendChild(this.foregroundShell);
+    this.root.appendChild(this.helpDialog.element);
+    this.root.appendChild(this.liveRegion);
+
     // Baca tautan QR `#join=XXXXXX` sekali dan bersihkan URL (PRD 7.1).
     const initialJoinCode = consumeJoinCodeFragment();
     if (initialJoinCode) {
@@ -109,12 +139,10 @@ export class BeamAppController {
       releaseDownload(prev.receivedFile);
     }
 
-    // Perbarui pengumuman aksesibilitas jika berubah.
     if (this.state.announcement !== prev.announcement) {
       this.liveRegion.textContent = this.state.announcement;
     }
 
-    // Pembaruan ringan tanpa re-render penuh agar input & QR tidak berkedip.
     if (action.type === 'SET_JOIN_CODE_INPUT') {
       return;
     }
@@ -135,7 +163,7 @@ export class BeamAppController {
   }
 
   private patchTtlDisplay(): void {
-    const node = this.root.querySelector<HTMLElement>('[data-ttl-value="true"]');
+    const node = this.foregroundShell.querySelector<HTMLElement>('[data-ttl-value="true"]');
     if (node && this.state.roomTtlSec !== null) {
       node.textContent = formatCountdown(this.state.roomTtlSec);
     }
@@ -144,7 +172,6 @@ export class BeamAppController {
   private handlePickFiles(files: FileList | null): void {
     if (!files || files.length === 0) return;
 
-    // FR-01: Hanya 1 file per ruang.
     if (files.length > 1) {
       this.dispatch({
         type: 'SET_LOCAL_NOTICE',
@@ -160,7 +187,6 @@ export class BeamAppController {
     const file = files.item(0);
     if (!file) return;
 
-    // FR-01: Validasi batas sender dan integritas ukuran sebelum membuat room (file 0 byte valid).
     if (!Number.isSafeInteger(file.size) || file.size < 0) {
       this.dispatch({
         type: 'SET_LOCAL_NOTICE',
@@ -217,7 +243,6 @@ export class BeamAppController {
   private handleJoinRoom(rawCode: string): void {
     if (this.state.phase !== 'idle' || this.state.role !== 'receiver') return;
     const code = rawCode;
-    // FR-03: Tolak format salah secara lokal tanpa mengirim request join.
     if (!ROOM_CODE_PATTERN.test(code)) {
       this.dispatch({
         type: 'SET_LOCAL_NOTICE',
@@ -230,6 +255,11 @@ export class BeamAppController {
     }
     if (this.driver instanceof RoomDriver) return this.driver.start(code);
     this.driver.startReceiverJoin(code, this.state.maxReceiverBytes);
+  }
+
+  private handleToggleTheme(): void {
+    this.theme = toggleTheme(this.theme);
+    this.render();
   }
 
   private renderMainContent(): HTMLElement {
@@ -300,7 +330,6 @@ export class BeamAppController {
             this.dispatch({ type: 'RESET', keepRole: true, keepFile: false });
           },
         });
-        // Kompatibilitas sementara sampai view menghormati state.isMockMode.
         if (!state.isMockMode) {
           for (const button of view.querySelectorAll('button')) {
             if (button.textContent?.includes('Simulasikan perangkat bergabung')) button.remove();
@@ -316,7 +345,7 @@ export class BeamAppController {
             this.dispatch({ type: 'RESET', keepRole: true, keepFile: false });
           },
           onMockSaveFile: () => {
-            // Pada integrasi WebRTC berikutnya, tombol ini memicu unduhan Blob nyata.
+            // Pada mode nyata, tautan `<a download>` memicu unduhan Blob.
           },
         });
 
@@ -338,14 +367,23 @@ export class BeamAppController {
 
   private render(): void {
     const state = this.state;
-    clear(this.root);
 
-    const header = createHeader(() => {
-      this.driver.stop();
-      this.dispatch({ type: 'RESET', keepRole: false, keepFile: false });
-    });
+    // Sinkronkan ekspresi CRT & status paket pada lanskap tanpa membangun ulang DOM-nya.
+    this.landscape.update(state);
 
-    if (!state.isMockMode) header.querySelector('[title*="mock"]')?.remove();
+    const header = createHeader(
+      () => {
+        this.driver.stop();
+        this.dispatch({ type: 'RESET', keepRole: false, keepFile: false });
+      },
+      {
+        isMockMode: state.isMockMode,
+        theme: this.theme,
+        onOpenHelp: () => this.helpDialog.open(),
+        onToggleTheme: () => this.handleToggleTheme(),
+      },
+    );
+
     const showModeSwitch = state.phase === 'idle';
     const showStepper =
       state.phase === 'waiting' ||
@@ -354,73 +392,60 @@ export class BeamAppController {
       state.phase === 'waiting_approval' ||
       state.phase === 'transferring';
 
-    const card = el(
-      'section',
+    const mainView = this.renderMainContent();
+
+    const windowContent = showModeSwitch
+      ? el(
+          'div',
+          {},
+          createModeSwitch(state.role, (role) => {
+            this.driver.stop();
+            this.dispatch({ type: 'SWITCH_ROLE', role });
+          }),
+          el('div', { className: 'pixel-tab-panel' }, mainView),
+        )
+      : el(
+          'div',
+          {},
+          showStepper ? createFlowStepper(state.phase) : null,
+          mainView,
+        );
+
+    const appWindow = createWindowFrame(
       {
-        className:
-          'mx-auto w-full max-w-[540px] rounded-[24px] border border-line bg-surface p-6 shadow-card sm:p-8',
-        attrs: { 'aria-label': 'Area transfer file BeamP2P' },
+        phase: state.phase,
+        isMockMode: state.isMockMode,
       },
-      showModeSwitch
-        ? el(
-            'div',
-            { className: 'mb-6' },
-            createModeSwitch(state.role, (role) => {
-              this.driver.stop();
-              this.dispatch({ type: 'SWITCH_ROLE', role });
-            }),
-          )
-        : null,
-      showStepper ? createFlowStepper(state.phase) : null,
-      this.renderMainContent(),
+      windowContent,
     );
 
-    const privacyNote =
-      state.phase === 'idle'
-        ? el('div', { className: 'mx-auto w-full max-w-[540px]' }, createPrivacyNote())
-        : null;
+    const privacyNote = state.phase === 'idle' ? createPrivacyNote() : null;
 
-    const mockDrawer = state.isMockMode && createMockDrawer(
-      MOCK_STATE_PRESETS,
-      state.activePresetId,
-      this.isMockDrawerOpen,
-      () => {
-        this.isMockDrawerOpen = !this.isMockDrawerOpen;
-        this.render();
-      },
-      (preset) => {
-        this.driver.stop();
-        this.dispatch({
-          type: 'APPLY_SNAPSHOT',
-          state: preset.state,
-          presetId: preset.id,
-        });
-      },
+    const mockDrawer =
+      state.isMockMode &&
+      createMockDrawer(
+        MOCK_STATE_PRESETS,
+        state.activePresetId,
+        this.isMockDrawerOpen,
+        () => {
+          this.isMockDrawerOpen = !this.isMockDrawerOpen;
+          this.render();
+        },
+        (preset) => {
+          this.driver.stop();
+          this.dispatch({
+            type: 'APPLY_SNAPSHOT',
+            state: preset.state,
+            presetId: preset.id,
+          });
+        },
+      );
+
+    clear(this.foregroundShell);
+    this.foregroundShell.appendChild(header);
+    this.foregroundShell.appendChild(
+      el('main', { className: 'app-main' }, appWindow, privacyNote, mockDrawer),
     );
-
-    const footer = el(
-      'footer',
-      {
-        className:
-          'mx-auto mt-8 mb-10 w-full max-w-[540px] px-4 text-center text-[11.5px] text-ink-subtle sm:px-0',
-      },
-      el('p', {
-        text: state.isMockMode
-          ? 'BeamP2P · Simulasi lokal'
-          : 'BeamP2P · WebSocket v1 · WebRTC Verifikasi',
-      }),
-    );
-
-    const shell = el(
-      'div',
-      { className: 'flex min-h-dvh flex-col px-4 sm:px-6' },
-      header,
-      el('main', { className: 'flex-1' }, card, privacyNote, mockDrawer),
-      footer,
-      this.liveRegion,
-    );
-
-    this.root.appendChild(shell);
   }
 }
 

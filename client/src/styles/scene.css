@@ -1,0 +1,443 @@
+/* ==========================================================================
+   BeamP2P Phase 13 — Layered Full-Viewport Cozy Pixel Landscape
+   All decorative layers use pointer-events: none and aria-hidden="true"
+   ========================================================================== */
+
+.pixel-scene {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  background: linear-gradient(
+    180deg,
+    var(--sky-top) 0%,
+    var(--sky-mid) 50%,
+    var(--sky-bottom) 74%,
+    var(--grass-mid) 74%
+  );
+  transition: background 240ms ease;
+}
+
+/* Sky celestial layer */
+.scene-sky {
+  position: absolute;
+  inset: 0 0 28% 0;
+}
+
+.scene-stars {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 260ms ease;
+}
+
+[data-theme="night"] .scene-stars {
+  opacity: 1;
+}
+
+.scene-star {
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  background-color: #fff4d6;
+  animation: sparkle-twinkle 2.6s steps(4, end) infinite;
+}
+
+.scene-star-lg {
+  width: 6px;
+  height: 6px;
+  background-color: #ffe785;
+}
+
+.scene-sun {
+  position: absolute;
+  top: 76px;
+  right: 12%;
+  width: 56px;
+  height: 56px;
+  background-color: #ffd54a;
+  box-shadow:
+    0 0 0 8px rgba(255, 231, 133, 0.35),
+    0 0 0 18px rgba(255, 231, 133, 0.16);
+  opacity: 1;
+  transition: opacity 260ms ease;
+}
+
+[data-theme="night"] .scene-sun {
+  opacity: 0;
+}
+
+.scene-moon {
+  position: absolute;
+  top: 74px;
+  right: 12%;
+  width: 60px;
+  height: 60px;
+  opacity: 0;
+  transition: opacity 260ms ease;
+}
+
+[data-theme="night"] .scene-moon {
+  opacity: 1;
+}
+
+/* Pixel clouds */
+.scene-cloud {
+  position: absolute;
+  image-rendering: pixelated;
+}
+
+.scene-cloud-1 {
+  top: 84px;
+  left: 3%;
+  width: 158px;
+  animation: cloud-drift-slow 26s steps(24, end) infinite;
+}
+
+.scene-cloud-2 {
+  top: 128px;
+  right: 4%;
+  width: 132px;
+  animation: cloud-drift-med 22s steps(20, end) infinite;
+}
+
+.scene-cloud-3 {
+  top: 204px;
+  left: 16%;
+  width: 82px;
+  opacity: 0.9;
+  animation: cloud-drift-slow 32s steps(24, end) infinite;
+}
+
+.scene-cloud-4 {
+  top: 222px;
+  right: 19%;
+  width: 78px;
+  opacity: 0.86;
+  animation: cloud-drift-med 30s steps(22, end) infinite;
+}
+
+[data-theme="night"] .scene-cloud {
+  opacity: 0.55;
+}
+
+/* Distant mountains & pine ridge SVG */
+.scene-horizon {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  height: 62%;
+  min-height: 360px;
+  max-height: 620px;
+}
+
+.scene-horizon svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Edge framing tall pine trees */
+.scene-pine {
+  position: absolute;
+  bottom: 14%;
+  image-rendering: pixelated;
+}
+
+.scene-pine-left {
+  left: -18px;
+  width: 168px;
+}
+
+.scene-pine-left-sm {
+  left: 88px;
+  bottom: 24%;
+  width: 96px;
+}
+
+.scene-pine-right {
+  right: -18px;
+  width: 168px;
+  transform: scaleX(-1);
+}
+
+.scene-pine-right-sm {
+  right: 88px;
+  bottom: 24%;
+  width: 96px;
+  transform: scaleX(-1);
+}
+
+/* Ambient river sparkle dots */
+.scene-sparkle {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  background-color: var(--water-sparkle);
+  animation: river-ripple 2.4s steps(4, end) infinite;
+}
+
+/* Ambient pixel flowers on grassy banks */
+.scene-flower {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  image-rendering: pixelated;
+  animation: flower-sway 3.2s steps(2, end) infinite;
+}
+
+/* Night mode fireflies */
+.scene-fireflies {
+  position: absolute;
+  inset: 42% 0 4% 0;
+  opacity: 0;
+  transition: opacity 300ms ease;
+}
+
+[data-theme="night"] .scene-fireflies {
+  opacity: 1;
+}
+
+.scene-firefly {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  background-color: #ffe785;
+  box-shadow: 0 0 8px 2px rgba(255, 213, 74, 0.72);
+  animation: firefly-float 5.5s steps(10, end) infinite;
+}
+
+/* Dotted golden arc connecting left & right CRT computers */
+.scene-arc-layer {
+  position: absolute;
+  left: 5%;
+  right: 5%;
+  bottom: 16%;
+  height: 210px;
+  z-index: 1;
+}
+
+.scene-arc-svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.scene-arc-path {
+  fill: none;
+  stroke: var(--arc-dot);
+  stroke-width: 5;
+  stroke-dasharray: 6 10;
+  stroke-linecap: butt;
+}
+
+.pixel-scene[data-scene-mood="connecting"] .scene-arc-path,
+.pixel-scene[data-scene-mood="waiting"] .scene-arc-path,
+.pixel-scene[data-scene-mood="transferring"] .scene-arc-path {
+  animation: arc-dash 1.2s linear infinite;
+}
+
+.pixel-scene[data-scene-mood="error"] .scene-arc-path,
+.pixel-scene[data-scene-mood="cancelled"] .scene-arc-path {
+  stroke: #f87575;
+  opacity: 0.6;
+}
+
+/* Floating golden stars on the connection arc */
+.scene-arc-star {
+  position: absolute;
+  width: 34px;
+  height: 34px;
+  image-rendering: pixelated;
+  animation: sparkle-twinkle 2.2s steps(4, end) infinite;
+}
+
+.scene-arc-star-left {
+  left: 16%;
+  bottom: 50%;
+}
+
+.scene-arc-star-right {
+  right: 16%;
+  bottom: 50%;
+  animation-delay: 0.9s;
+}
+
+/* Traveling pixel packet (ONLY shown during real transferring phase) */
+.scene-packet {
+  position: absolute;
+  bottom: 40%;
+  width: 30px;
+  height: 22px;
+  display: none;
+  image-rendering: pixelated;
+  filter: drop-shadow(2px 2px 0 #171b4b);
+}
+
+.pixel-scene[data-scene-mood="transferring"]:not([data-scene-reconnecting="true"]) .scene-packet {
+  display: block;
+  animation: packet-travel-left-to-right 2.4s steps(18, end) infinite;
+}
+
+.pixel-scene[data-scene-role="receiver"][data-scene-mood="transferring"]:not([data-scene-reconnecting="true"]) .scene-packet {
+  animation-direction: reverse;
+}
+
+/* Left & Right retro CRT computers */
+.scene-computer {
+  position: absolute;
+  bottom: 8%;
+  width: clamp(106px, 11.5vw, 152px);
+  z-index: 2;
+  image-rendering: pixelated;
+  transition: filter 240ms ease;
+}
+
+.scene-computer-left {
+  left: clamp(12px, 3vw, 48px);
+}
+
+.scene-computer-right {
+  right: clamp(12px, 3vw, 48px);
+}
+
+[data-theme="night"] .scene-computer {
+  filter: drop-shadow(0 0 18px var(--crt-glow));
+}
+
+.scene-computer-face {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+/* Wrap SVG animation safely inside inner child rects so SVG translate(4,4) is never overridden */
+.pixel-scene[data-scene-mood="idle"] .scene-computer-face rect {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: crt-blink 4.6s steps(2, end) infinite;
+}
+
+.pixel-scene[data-scene-mood="waiting"] .scene-computer-face rect,
+.pixel-scene[data-scene-mood="connecting"] .scene-computer-face rect {
+  animation: crt-search 1.8s steps(2, end) infinite;
+}
+
+.pixel-scene[data-scene-mood="completed"] .scene-computer {
+  animation: crt-bounce 0.7s steps(2, end) 4;
+}
+
+/* Foreground shell above scene */
+.app-shell {
+  position: relative;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+
+.app-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 20px 16px 28px;
+}
+
+/* Responsive simplification so mobile prioritizes transfer UI cleanly */
+@media (max-width: 1120px) {
+  .scene-computer {
+    width: 104px;
+    bottom: 6%;
+  }
+
+  .scene-pine-left-sm,
+  .scene-pine-right-sm {
+    display: none;
+  }
+
+  .scene-arc-star-left {
+    left: 14%;
+  }
+
+  .scene-arc-star-right {
+    right: 14%;
+  }
+}
+
+@media (max-width: 900px) {
+  .scene-computer,
+  .scene-arc-layer,
+  .scene-pine-left,
+  .scene-pine-right {
+    opacity: 0.78;
+  }
+
+  .scene-computer {
+    width: 82px;
+    bottom: 12px;
+  }
+
+  .scene-computer-left {
+    left: 8px;
+  }
+
+  .scene-computer-right {
+    right: 8px;
+  }
+
+  .scene-pine-left,
+  .scene-pine-right {
+    width: 110px;
+    bottom: 10%;
+  }
+
+  .scene-cloud-3,
+  .scene-cloud-4 {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .app-main {
+    justify-content: flex-start;
+    padding: 16px 12px 24px;
+  }
+
+  .scene-computer,
+  .scene-arc-layer,
+  .scene-pine-left,
+  .scene-pine-right,
+  .scene-flower,
+  .scene-sun {
+    display: none;
+  }
+
+  .scene-cloud-1 {
+    top: 68px;
+    left: -18px;
+    width: 116px;
+  }
+
+  .scene-cloud-2 {
+    top: 94px;
+    right: -18px;
+    width: 102px;
+  }
+
+  .scene-moon {
+    top: 66px;
+    right: 16px;
+    width: 42px;
+    height: 42px;
+  }
+
+  .scene-horizon {
+    height: 46%;
+    min-height: 240px;
+  }
+}
