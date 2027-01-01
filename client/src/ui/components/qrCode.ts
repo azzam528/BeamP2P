@@ -5,14 +5,13 @@ import { icons } from '../icons.ts';
 import { buildJoinUrl } from '../utils/joinFragment.ts';
 
 /**
- * Merender kode QR lokal dari paket `qrcode` (tanpa request API eksternal).
- * Hanya merender bila `roomCode` valid tepat 6 digit ASCII (PRD bagian 7.1).
- * Berisi `https://<origin>/#join=<6-digit-code>` dengan nol di depan tetap utuh.
+ * Merender kode QR lokal dari paket `qrcode` (tanpa request API eksternal)
+ * dalam bingkai pixel berbatas tegas dengan quiet zone putih untuk keterbacaan tinggi.
  */
 export function createQrCodeElement(roomCode: string): HTMLElement {
   const wrapper = el('div', {
     className:
-      'relative flex h-[168px] w-[168px] items-center justify-center rounded-2xl border border-line bg-white p-2.5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] sm:h-[184px] sm:w-[184px]',
+      'relative flex h-[172px] w-[172px] items-center justify-center border-3 border-[#171B4B] bg-white p-2.5 shadow-[4px_4px_0_var(--shadow-color)] sm:h-[188px] sm:w-[188px]',
   });
 
   if (!ROOM_CODE_PATTERN.test(roomCode)) {
@@ -21,12 +20,12 @@ export function createQrCodeElement(roomCode: string): HTMLElement {
         'div',
         {
           className:
-            'flex flex-col items-center gap-2 px-3 text-center text-ink-subtle',
+            'flex flex-col items-center gap-2 px-3 text-center text-[#171B4B]',
           attrs: { role: 'status' },
         },
-        icons.alert('h-5 w-5 text-warning'),
+        icons.alert('h-5 w-5 text-[#cf722d]'),
         el('p', {
-          className: 'text-xs leading-snug',
+          className: 'text-xs leading-snug font-medium',
           text: 'Kode ruang belum valid untuk membuat QR.',
         }),
       ),
@@ -41,13 +40,12 @@ export function createQrCodeElement(roomCode: string): HTMLElement {
     wrapper.setAttribute('aria-busy', 'true');
 
     const skeleton = el('div', {
-      className:
-        'qr-skeleton absolute inset-2.5 flex items-center justify-center rounded-lg',
+      className: 'qr-skeleton absolute inset-2.5 flex items-center justify-center',
       attrs: { 'aria-hidden': 'true' },
     });
 
     const canvas = el('canvas', {
-      className: 'h-full w-full rounded-lg opacity-0 transition-opacity duration-200',
+      className: 'pixel-art h-full w-full opacity-0 transition-opacity duration-200',
       attrs: {
         role: 'img',
         'aria-label': `Kode QR untuk bergabung ke ruang ${spokenCode}`,
@@ -57,11 +55,11 @@ export function createQrCodeElement(roomCode: string): HTMLElement {
     wrapper.replaceChildren(skeleton, canvas);
 
     void QRCode.toCanvas(canvas, url, {
-      width: 164,
+      width: 168,
       margin: 1,
       errorCorrectionLevel: 'M',
       color: {
-        dark: '#0f172a',
+        dark: '#171b4b',
         light: '#ffffff',
       },
     })
@@ -75,8 +73,7 @@ export function createQrCodeElement(roomCode: string): HTMLElement {
         const retryBtn = el(
           'button',
           {
-            className:
-              'mt-1 inline-flex items-center gap-1 rounded-lg border border-line bg-surface px-2.5 py-1 text-[11.5px] font-medium text-ink-muted transition-colors hover:border-line-strong hover:text-ink',
+            className: 'pixel-btn pixel-btn-secondary mt-1 min-h-[34px] px-2.5 py-1 text-xs',
             attrs: { type: 'button' },
             on: { click: renderQr },
           },
@@ -88,10 +85,10 @@ export function createQrCodeElement(roomCode: string): HTMLElement {
             'div',
             {
               className:
-                'flex flex-col items-center gap-1.5 px-3 text-center text-ink-muted',
+                'flex flex-col items-center gap-1.5 px-3 text-center text-[#171B4B]',
               attrs: { role: 'alert' },
             },
-            icons.alert('h-5 w-5 text-warning'),
+            icons.alert('h-5 w-5 text-[#cf722d]'),
             el('p', {
               className: 'text-[11.5px] leading-snug',
               text: 'QR gagal dibuat. Gunakan kode 6 digit di bawah.',

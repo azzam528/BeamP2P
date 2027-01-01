@@ -18,7 +18,7 @@ function stepIndexFor(phase: SessionPhase): number {
 }
 
 /**
- * Indikator progres tahap ringkas untuk alur aktif (bukan clutter saat Idle).
+ * Indikator progres tahap bergaya blok pixel untuk alur aktif.
  */
 export function createFlowStepper(phase: SessionPhase): HTMLElement {
   const activeIndex = stepIndexFor(phase);
@@ -29,18 +29,19 @@ export function createFlowStepper(phase: SessionPhase): HTMLElement {
   return el(
     'nav',
     {
-      className: 'mb-6 flex items-center gap-2',
+      className: 'mb-4 grid grid-cols-4 gap-1.5',
       attrs: { 'aria-label': 'Tahap sesi transfer' },
     },
     ...STEPS.map((step, index) => {
       const isDone = index < activeIndex || phase === 'completed';
       const isCurrent = index === activeIndex && phase !== 'completed';
       const barClass = isDone
-        ? 'bg-accent'
+        ? 'bg-[#8ED36A]'
         : isCurrent
-          ? 'bg-accent/55'
-          : 'bg-line';
-      const labelClass = isDone || isCurrent ? 'text-ink-muted' : 'text-ink-subtle';
+          ? 'bg-[#FFD54A]'
+          : 'bg-surface-subtle';
+      const labelClass =
+        isDone || isCurrent ? 'text-ink font-bold' : 'text-ink-subtle';
 
       const statusLabel = isDone
         ? 'selesai'
@@ -51,17 +52,17 @@ export function createFlowStepper(phase: SessionPhase): HTMLElement {
       return el(
         'div',
         {
-          className: 'flex flex-1 flex-col gap-1.5',
+          className: 'flex min-w-0 flex-col gap-1',
           attrs: { 'aria-current': isCurrent ? 'step' : undefined },
         },
         el('div', {
-          className: `h-1 w-full rounded-full transition-colors duration-300 ${barClass}`,
+          className: `h-2.5 w-full border-2 border-line ${barClass}`,
           attrs: { 'aria-hidden': 'true' },
         }),
         el(
           'span',
           {
-            className: `text-[11px] font-medium ${labelClass}`,
+            className: `font-pixel truncate text-center text-[9.5px] uppercase ${labelClass}`,
           },
           step.label,
           el('span', {

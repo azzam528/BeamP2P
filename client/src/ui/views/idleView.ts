@@ -9,6 +9,7 @@ import { sanitizeMimeType } from '../../transfer/metadata.ts';
 import { formatBinarySize } from '../../transfer/metrics.ts';
 import { el } from '../dom.ts';
 import { icons } from '../icons.ts';
+import { createPixelFolderSprite } from '../pixelArt/sprites.ts';
 import { getSafeDisplayFilename } from '../utils/transferFormat.ts';
 
 export interface IdleViewCallbacks {
@@ -24,15 +25,15 @@ function renderLocalNotice(state: SessionState): HTMLElement | null {
   if (!state.localNotice) return null;
   const toneClass =
     state.localNotice.tone === 'error'
-      ? 'border-danger/20 bg-danger-soft text-danger'
+      ? 'border-line bg-danger-soft text-danger'
       : state.localNotice.tone === 'warning'
-        ? 'border-warning/20 bg-warning-soft text-warning'
-        : 'border-accent/20 bg-accent-soft text-accent';
+        ? 'border-line bg-warning-soft text-warning'
+        : 'border-line bg-accent-soft text-ink';
 
   return el(
     'div',
     {
-      className: `flex items-start gap-2.5 rounded-xl border px-3.5 py-2.5 text-[13px] leading-snug ${toneClass}`,
+      className: `flex items-start gap-2.5 border-2 px-3 py-2.5 text-[12.5px] leading-snug font-medium shadow-[2px_2px_0_var(--shadow-color)] ${toneClass}`,
       attrs: { role: 'alert' },
     },
     icons.alert('mt-0.5 h-4 w-4 shrink-0'),
@@ -50,7 +51,7 @@ function renderSelectedFileCard(
     'div',
     {
       className:
-        'flex items-center justify-between gap-3 rounded-xl border border-line bg-surface-subtle/65 px-3.5 py-3',
+        'pixel-card flex items-center justify-between gap-3 px-3 py-2.5',
     },
     el(
       'div',
@@ -59,7 +60,7 @@ function renderSelectedFileCard(
         'div',
         {
           className:
-            'flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-line bg-surface text-accent',
+            'flex h-10 w-10 shrink-0 items-center justify-center border-2 border-line bg-butter text-navy',
         },
         icons.file('w-5 h-5'),
       ),
@@ -67,12 +68,12 @@ function renderSelectedFileCard(
         'div',
         { className: 'min-w-0' },
         el('p', {
-          className: 'truncate text-sm font-medium text-ink',
+          className: 'truncate text-sm font-bold text-ink',
           text: safeName,
           attrs: { title: safeName },
         }),
         el('p', {
-          className: 'mt-0.5 text-xs text-ink-muted tabular-nums',
+          className: 'mt-0.5 text-[11.5px] text-ink-muted tabular-nums',
           text: `${formatBinarySize(file.size)} · ${safeMime}`,
         }),
       ),
@@ -81,14 +82,14 @@ function renderSelectedFileCard(
       'button',
       {
         className:
-          'flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-ink-subtle transition-colors hover:bg-surface hover:text-ink',
+          'flex h-9 w-9 shrink-0 items-center justify-center border-2 border-line bg-surface text-ink shadow-[2px_2px_0_var(--shadow-color)] hover:bg-[#F87575] hover:text-[#171B4B] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none',
         attrs: {
           type: 'button',
           'aria-label': `Hapus pilihan file ${safeName}`,
         },
         on: { click: onClearFile },
       },
-      icons.close('w-4 h-4'),
+      icons.close('w-3.5 h-3.5'),
     ),
   );
 }
@@ -102,8 +103,7 @@ function renderLimitSelector(
   const select = el(
     'select',
     {
-      className:
-        'rounded-lg border border-line bg-surface px-2.5 py-1 text-xs font-medium text-ink transition-colors hover:border-line-strong',
+      className: 'pixel-select',
       attrs: { id: selectId },
       on: {
         change: (event) => {
@@ -130,7 +130,7 @@ function renderLimitSelector(
     'div',
     { className: 'flex flex-wrap items-center justify-between gap-2 pt-1' },
     el('label', {
-      className: 'text-xs text-ink-subtle',
+      className: 'text-xs font-medium text-ink-muted',
       text: `Batas terima (${profile.label})`,
       attrs: { for: selectId },
     }),
@@ -159,15 +159,53 @@ function createSenderIdleView(
     },
   });
 
+  const folderSlot = el(
+    'div',
+    {
+      className: state.selectedFile
+        ? 'mb-2 flex items-center justify-center'
+        : 'animate-folder-bob mb-2 flex items-center justify-center',
+    },
+    createPixelFolderSprite(
+      state.selectedFile ? 'open' : 'closed',
+      state.selectedFile ? 'w-20 h-[52px] pixel-art' : 'w-28 h-[72px] pixel-art',
+    ),
+  );
+
+  const setFolderOpen = (isOpen: boolean): void => {
+    const sizeClass = state.selectedFile
+      ? 'w-20 h-[52px] pixel-art'
+      : 'w-28 h-[72px] pixel-art';
+    folderSlot.replaceChildren(
+      createPixelFolderSprite(isOpen ? 'open' : 'closed', sizeClass),
+    );
+  };
+
+  const pickBtn = el(
+    'button',
+    {
+      className: 'pixel-btn pixel-btn-primary mt-3',
+      attrs: {
+        type: 'button',
+        'data-pick-file-button': 'true',
+      },
+      on: {
+        click: (event) => {
+          event.stopPropagation();
+          fileInput.click();
+        },
+      },
+    },
+    el('span', { text: state.selectedFile ? 'Ganti file' : 'Pilih file' }),
+    icons.arrowRight('w-4 h-4'),
+  );
+
   const dropzone = el(
     'div',
     {
-      className: [
-        'group relative flex cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed px-4 py-8 text-center transition-all duration-150 sm:px-6 sm:py-10',
-        state.selectedFile
-          ? 'border-line bg-surface-subtle/40 py-6 hover:border-line-strong hover:bg-surface-subtle/70'
-          : 'border-line-strong bg-surface-subtle/45 hover:border-accent/60 hover:bg-accent-soft/45',
-      ].join(' '),
+      className: state.selectedFile
+        ? 'pixel-dropzone py-4'
+        : 'pixel-dropzone py-6',
       attrs: {
         role: 'button',
         tabindex: 0,
@@ -183,38 +221,46 @@ function createSenderIdleView(
             fileInput.click();
           }
         },
+        mouseenter: () => {
+          if (!state.selectedFile) setFolderOpen(true);
+        },
+        mouseleave: () => {
+          if (!state.selectedFile) setFolderOpen(false);
+        },
         dragover: (event) => {
           event.preventDefault();
-          dropzone.classList.add('border-accent', 'bg-accent-soft/70');
+          dropzone.setAttribute('data-dragging', 'true');
+          setFolderOpen(true);
         },
         dragleave: () => {
-          dropzone.classList.remove('border-accent', 'bg-accent-soft/70');
+          dropzone.removeAttribute('data-dragging');
+          setFolderOpen(Boolean(state.selectedFile));
         },
         drop: (event) => {
           event.preventDefault();
-          dropzone.classList.remove('border-accent', 'bg-accent-soft/70');
+          dropzone.removeAttribute('data-dragging');
+          setFolderOpen(Boolean(state.selectedFile));
           callbacks.onPickFiles(event.dataTransfer?.files ?? null);
         },
       },
     },
     fileInput,
-    el(
-      'div',
-      {
-        className:
-          'mb-3.5 flex h-12 w-12 items-center justify-center rounded-2xl border border-line bg-surface text-ink-muted shadow-[0_1px_2px_rgba(15,23,42,0.05)] transition-colors group-hover:border-accent/25 group-hover:text-accent',
-      },
-      icons.upload('w-5 h-5'),
-    ),
-    el('p', {
-      className: 'text-sm font-medium text-ink',
-      text: state.selectedFile
-        ? 'Pilih file lain'
-        : 'Seret satu file ke sini, atau pilih dari perangkat',
+    folderSlot,
+    el('h1', {
+      className:
+        'font-display text-[26px] leading-tight font-bold tracking-tight text-ink sm:text-[30px]',
+      text: 'Kirim file langsung',
     }),
     el('p', {
-      className: 'mt-1 text-xs text-ink-subtle',
-      text: `Maks. ${formatBinarySize(MAX_SENDER_BYTES)} · 1 file per ruang · file 0 B didukung`,
+      className: 'mt-1 max-w-[34ch] text-[13px] leading-snug text-ink-muted',
+      text: state.selectedFile
+        ? 'Tarik file lain ke sini untuk mengganti pilihan.'
+        : 'Tarik file ke sini atau pilih dari perangkatmu',
+    }),
+    pickBtn,
+    el('p', {
+      className: 'mt-3 text-[11px] font-medium text-ink-subtle tabular-nums',
+      text: `Maks. ${formatBinarySize(MAX_SENDER_BYTES)} · 1 file · file 0 B didukung`,
     }),
   );
 
@@ -239,10 +285,10 @@ function createSenderIdleView(
     'button',
     {
       className: [
-        'flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold transition-all duration-150',
+        'pixel-btn w-full',
         state.selectedFile && !isSubmitting
-          ? 'bg-accent text-white shadow-button hover:bg-accent-hover active:scale-[0.995]'
-          : 'cursor-not-allowed bg-surface-subtle text-ink-subtle',
+          ? 'pixel-btn-accent'
+          : 'bg-surface-subtle text-ink-subtle',
       ].join(' '),
       attrs: {
         type: 'button',
@@ -255,8 +301,7 @@ function createSenderIdleView(
           isSubmitting = true;
           createBtn.disabled = true;
           createBtn.setAttribute('aria-busy', 'true');
-          createBtn.className =
-            'flex min-h-[46px] w-full cursor-not-allowed items-center justify-center gap-2 rounded-xl bg-accent/80 px-4 py-3 text-sm font-semibold text-white shadow-button transition-all duration-150';
+          createBtn.className = 'pixel-btn w-full bg-accent text-white';
           createBtnIcon.replaceChildren(
             el('span', { className: 'animate-spin-slow' }, icons.loader('w-4 h-4')),
           );
@@ -271,19 +316,7 @@ function createSenderIdleView(
 
   return el(
     'div',
-    { className: 'animate-view-enter space-y-5' },
-    el(
-      'div',
-      { className: 'space-y-1' },
-      el('h1', {
-        className: 'text-[22px] font-semibold tracking-tight text-ink',
-        text: 'Kirim file langsung',
-      }),
-      el('p', {
-        className: 'text-sm leading-relaxed text-ink-muted',
-        text: 'Bagikan kode enam digit atau pindai QR. Byte file dikirim langsung ke perangkat penerima.',
-      }),
-    ),
+    { className: 'animate-view-enter space-y-3.5' },
     dropzone,
     selectedCard,
     renderLocalNotice(state),
@@ -301,8 +334,6 @@ interface ParsedJoinInput {
 
 /**
  * Mengekstrak kode ruang 6 digit sebagai string murni (nol di depan selalu terjaga).
- * Mendukung tempel kode biasa ("042731"), berpemisah ("042 731" / "042-731"),
- * maupun tautan QR penuh ("https://origin/#join=042731").
  */
 function parseJoinCodeInput(raw: string): ParsedJoinInput {
   const trimmed = raw.trim();
@@ -351,12 +382,12 @@ function createReceiverIdleView(
     'button',
     {
       className: [
-        'flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold transition-all duration-150',
+        'pixel-btn w-full',
         ROOM_CODE_PATTERN.test(initialCode) && !isSubmitting
-          ? 'bg-accent text-white shadow-button hover:bg-accent-hover active:scale-[0.995]'
+          ? 'pixel-btn-primary'
           : isSubmitting
-            ? 'cursor-not-allowed bg-accent/80 text-white shadow-button'
-            : 'cursor-not-allowed bg-surface-subtle text-ink-subtle',
+            ? 'bg-accent text-white'
+            : 'bg-surface-subtle text-ink-subtle',
       ].join(' '),
       attrs: {
         type: 'submit',
@@ -372,7 +403,7 @@ function createReceiverIdleView(
     'button',
     {
       className: [
-        'absolute top-1/2 right-2.5 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-ink-subtle transition-colors hover:bg-surface-subtle hover:text-ink',
+        'absolute top-1/2 right-2.5 flex h-9 w-9 -translate-y-1/2 items-center justify-center border-2 border-line bg-surface text-ink hover:bg-[#F87575] hover:text-[#171B4B]',
         initialCode.length > 0 && !isSubmitting ? '' : 'hidden',
       ].join(' '),
       attrs: {
@@ -381,21 +412,21 @@ function createReceiverIdleView(
         disabled: isSubmitting ? true : undefined,
       },
     },
-    icons.close('w-4 h-4'),
+    icons.close('w-3.5 h-3.5'),
   );
 
   const digitDots = Array.from({ length: ROOM_CODE_LENGTH }, (_, idx) =>
     el('span', {
       className: [
-        'h-1.5 flex-1 rounded-full transition-colors duration-150',
-        idx < initialCode.length ? 'bg-accent' : 'bg-line',
+        'h-2.5 flex-1 border-2 border-line transition-colors duration-100',
+        idx < initialCode.length ? 'bg-butter' : 'bg-surface-subtle',
       ].join(' '),
       attrs: { 'aria-hidden': 'true' },
     }),
   );
 
   const digitCounter = el('span', {
-    className: 'shrink-0 text-[11px] font-medium text-ink-subtle tabular-nums',
+    className: 'font-pixel shrink-0 text-[10px] font-bold text-ink-muted tabular-nums',
     text: `${initialCode.length}/${ROOM_CODE_LENGTH} digit`,
   });
 
@@ -410,7 +441,7 @@ function createReceiverIdleView(
 
   const codeInput = el('input', {
     className:
-      'w-full rounded-2xl border border-line bg-surface-subtle/50 px-11 py-4 text-center font-mono text-[24px] font-semibold tracking-[0.2em] text-ink tabular-nums placeholder:text-ink-subtle/40 transition-colors hover:border-line-strong focus:border-accent focus:bg-surface disabled:cursor-not-allowed disabled:opacity-65 sm:px-12 sm:text-[28px] sm:tracking-[0.28em]',
+      'pixel-input w-full px-12 py-4 text-center text-[26px] font-bold tracking-[0.2em] tabular-nums placeholder:opacity-35 disabled:cursor-not-allowed disabled:opacity-65 sm:text-[32px] sm:tracking-[0.26em]',
     attrs: {
       type: 'text',
       id: 'beam-room-code-input',
@@ -439,14 +470,14 @@ function createReceiverIdleView(
 
     digitDots.forEach((dot, idx) => {
       dot.className = [
-        'h-1.5 flex-1 rounded-full transition-colors duration-150',
+        'h-2.5 flex-1 border-2 border-line transition-colors duration-100',
         valid
-          ? 'bg-success'
+          ? 'bg-[#8ED36A]'
           : idx < value.length
-            ? 'bg-accent'
+            ? 'bg-butter'
             : hasAttemptedSubmit
-              ? 'bg-danger/35'
-              : 'bg-line',
+              ? 'bg-[#F87575]'
+              : 'bg-surface-subtle',
       ].join(' ');
     });
     digitCounter.textContent = `${value.length}/${ROOM_CODE_LENGTH} digit`;
@@ -456,18 +487,15 @@ function createReceiverIdleView(
     if (!isSubmitting) {
       joinBtn.disabled = !valid;
       joinBtn.className = [
-        'flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold transition-all duration-150',
+        'pixel-btn w-full',
         valid
-          ? 'bg-accent text-white shadow-button hover:bg-accent-hover active:scale-[0.995]'
-          : 'cursor-not-allowed bg-surface-subtle text-ink-subtle',
+          ? 'pixel-btn-primary'
+          : 'bg-surface-subtle text-ink-subtle',
       ].join(' ');
     }
 
     const showInvalid = !valid && hasAttemptedSubmit;
     codeInput.setAttribute('aria-invalid', String(showInvalid));
-    codeInput.classList.toggle('border-danger/60', showInvalid);
-    codeInput.classList.toggle('border-success/50', valid && !isSubmitting);
-    codeInput.classList.toggle('border-line', !showInvalid && (!valid || isSubmitting));
 
     if (extraNote) {
       const toneClass =
@@ -478,7 +506,7 @@ function createReceiverIdleView(
             : extraNote.tone === 'success'
               ? 'text-success'
               : 'text-ink-muted';
-      feedbackText.className = `text-center text-xs font-medium ${toneClass}`;
+      feedbackText.className = `text-center text-xs font-semibold ${toneClass}`;
       feedbackText.textContent = extraNote.message;
       return;
     }
@@ -487,10 +515,10 @@ function createReceiverIdleView(
       feedbackText.className = 'text-center text-xs text-ink-muted';
       feedbackText.textContent = 'Mengirim permintaan bergabung ke server signaling...';
     } else if (valid) {
-      feedbackText.className = 'text-center text-xs font-medium text-success';
+      feedbackText.className = 'text-center text-xs font-semibold text-success';
       feedbackText.textContent = 'Format kode valid. Tekan Gabung untuk masuk ke ruang.';
     } else if (hasAttemptedSubmit) {
-      feedbackText.className = 'text-center text-xs font-medium text-danger';
+      feedbackText.className = 'text-center text-xs font-semibold text-danger';
       feedbackText.textContent = `Kode harus tepat 6 angka (kurang ${missingCount} digit, contoh: 042731).`;
     } else if (value.length > 0) {
       feedbackText.className = 'text-center text-xs text-ink-muted';
@@ -626,8 +654,7 @@ function createReceiverIdleView(
           clearCodeBtn.disabled = true;
           joinBtn.disabled = true;
           joinBtn.setAttribute('aria-busy', 'true');
-          joinBtn.className =
-            'flex min-h-[46px] w-full cursor-not-allowed items-center justify-center gap-2 rounded-xl bg-accent/80 px-4 py-3 text-sm font-semibold text-white shadow-button transition-all duration-150';
+          joinBtn.className = 'pixel-btn w-full bg-accent text-white';
           joinBtnIcon.replaceChildren(
             el('span', { className: 'animate-spin-slow' }, icons.loader('w-4 h-4')),
           );
@@ -640,9 +667,9 @@ function createReceiverIdleView(
     },
     el(
       'div',
-      { className: 'space-y-2' },
+      { className: 'space-y-2.5' },
       el('label', {
-        className: 'block text-xs font-medium text-ink-muted',
+        className: 'font-pixel block text-[11px] font-bold text-ink-muted uppercase',
         text: 'Kode ruang enam digit',
         attrs: { for: 'beam-room-code-input' },
       }),
@@ -654,7 +681,7 @@ function createReceiverIdleView(
       ),
       el(
         'div',
-        { className: 'flex items-center gap-2 px-1' },
+        { className: 'flex items-center gap-2' },
         el('div', { className: 'flex flex-1 items-center gap-1.5' }, ...digitDots),
         digitCounter,
       ),
@@ -666,17 +693,18 @@ function createReceiverIdleView(
 
   return el(
     'div',
-    { className: 'animate-view-enter space-y-5' },
+    { className: 'animate-view-enter space-y-4' },
     el(
       'div',
-      { className: 'space-y-1' },
+      { className: 'space-y-1 text-center' },
       el('h1', {
-        className: 'text-[22px] font-semibold tracking-tight text-ink',
+        className:
+          'font-display text-[26px] leading-tight font-bold tracking-tight text-ink sm:text-[30px]',
         text: 'Terima file',
       }),
       el('p', {
-        className: 'text-sm leading-relaxed text-ink-muted',
-        text: 'Masukkan kode dari perangkat pengirim, atau pindai QR dengan kamera perangkat Anda.',
+        className: 'text-[13px] leading-relaxed text-ink-muted',
+        text: 'Masukkan kode dari perangkat pengirim, atau pindai QR dengan kamera perangkatmu.',
       }),
     ),
     form,

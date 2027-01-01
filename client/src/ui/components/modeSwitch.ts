@@ -3,8 +3,8 @@ import { el } from '../dom.ts';
 import { icons } from '../icons.ts';
 
 /**
- * Segmented control aksesibel (role="tablist") untuk berpindah antara
- * mode Kirim (sender) dan Terima (receiver).
+ * Tab folder desktop retro (role="tablist") untuk berpindah antara
+ * mode Kirim (sender) dan Terima (receiver) dengan navigasi keyboard penuh.
  */
 export function createModeSwitch(
   activeRole: PeerRole,
@@ -15,12 +15,7 @@ export function createModeSwitch(
     return el(
       'button',
       {
-        className: [
-          'flex min-h-[42px] flex-1 items-center justify-center gap-2 rounded-[10px] px-4 py-2 text-sm font-medium transition-all duration-150',
-          isSelected
-            ? 'bg-surface text-ink shadow-[0_1px_2px_rgba(15,23,42,0.08)]'
-            : 'text-ink-muted hover:text-ink',
-        ].join(' '),
+        className: 'pixel-tab',
         attrs: {
           type: 'button',
           role: 'tab',
@@ -51,11 +46,10 @@ export function createModeSwitch(
   return el(
     'div',
     {
-      className:
-        'flex items-center gap-1 rounded-xl border border-line bg-surface-subtle p-1',
+      className: 'pixel-tablist',
       attrs: { role: 'tablist', 'aria-label': 'Pilih mode transfer' },
     },
-    buildTab('sender', 'Kirim', icons.sendArrow('w-4 h-4')),
-    buildTab('receiver', 'Terima', icons.inboxArrow('w-4 h-4')),
+    buildTab('sender', 'Kirim', icons.arrowRight('w-4 h-4')),
+    buildTab('receiver', 'Terima', icons.arrowLeft('w-4 h-4')),
   );
 }

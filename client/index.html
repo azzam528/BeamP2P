@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="id">
+<html lang="id" data-theme="day">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -10,7 +10,7 @@
     />
     <!--
       CSP meta tag ini dirancang agar tetap kompatibel dengan Vite dev server,
-      WebSocket lokal/produksi, WebRTC, QR canvas, dan unduhan Blob.
+      WebSocket lokal/produksi, WebRTC, QR canvas, font self-hosted, dan unduhan Blob.
       Untuk produksi Nginx, kirim frame-ancestors 'none' dan connect-src
       yang dibatasi ke origin aplikasi melalui HTTP response header.
     -->
@@ -18,9 +18,24 @@
       http-equiv="Content-Security-Policy"
       content="default-src 'self'; connect-src 'self' ws://127.0.0.1:8080 ws://localhost:8080 wss:; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self';"
     />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link
+      rel="preload"
+      href="/fonts/pixelify-sans-latin.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      href="/fonts/ibm-plex-mono-400-latin.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
     <title>BeamP2P — Transfer File Langsung Antar Perangkat</title>
   </head>
-  <body class="bg-canvas text-ink antialiased selection:bg-accent/15 selection:text-ink">
+  <body class="bg-canvas text-ink selection:bg-butter selection:text-navy">
     <div id="app"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

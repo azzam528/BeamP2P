@@ -3,6 +3,7 @@ import { sanitizeMimeType } from '../../transfer/metadata.ts';
 import { formatBinarySize } from '../../transfer/metrics.ts';
 import { el } from '../dom.ts';
 import { icons } from '../icons.ts';
+import { createCrtComputerSprite } from '../pixelArt/sprites.ts';
 import {
   canOfferRealDownload,
   getSafeDisplayFilename,
@@ -38,36 +39,6 @@ export interface OutcomeInfo {
   readonly retainedFileHintText: string;
 }
 
-function renderOutcomeIcon(key: OutcomeIconKey): SVGElement {
-  switch (key) {
-    case 'clock':
-      return icons.clock('w-6 h-6');
-    case 'searchX':
-      return icons.searchX('w-6 h-6');
-    case 'users':
-      return icons.users('w-6 h-6');
-    case 'serverOff':
-      return icons.serverOff('w-6 h-6');
-    case 'wifiOff':
-      return icons.wifiOff('w-6 h-6');
-    case 'close':
-      return icons.close('w-6 h-6');
-    case 'shield':
-      return icons.shield('w-6 h-6');
-    case 'refresh':
-      return icons.refresh('w-6 h-6');
-    case 'alert':
-    default:
-      return icons.alert('w-6 h-6');
-  }
-}
-
-/**
- * Pemetaan murni kode hasil akhir (`SessionOutcomeCode`) ke informasi tampilan
- * Bahasa Indonesia yang ramah pengguna beserta saran pemulihan yang relevan.
- *
- * Diekspor agar dapat diuji langsung di Node.js tanpa DOM.
- */
 export function getOutcomeInfo(state: SessionState): OutcomeInfo {
   const isSender = state.role === 'sender';
   const defaultActionLabel = isSender ? 'Buat ruang baru' : 'Masukkan kode baru';
@@ -399,29 +370,28 @@ export function getOutcomeInfo(state: SessionState): OutcomeInfo {
   }
 }
 
-/**
- * Membangun kontrol simpan file yang sesuai mode (nyata vs mock).
- *
- * Penting:
- * - Untuk file nyata, menggunakan elemen `<a download>` manual (tidak pernah auto-download).
- * - URL objek (`blob:...`) TIDAK pernah di-revoke oleh komponen UI karena siklus
- *   hidupnya dimiliki oleh transfer controller.
- * - Tautan unduhan hanya dirender bila `canOfferRealDownload(state)` bernilai `true`.
- */
+function createPixelConfettiBurst(): HTMLElement {
+  return el(
+    'div',
+    { className: 'pixel-confetti', attrs: { 'aria-hidden': 'true' } },
+    ...[1, 2, 3, 4, 5, 6, 7, 8].map((idx) =>
+      el('span', { className: `pixel-confetti-piece pixel-confetti-p${idx}` }),
+    ),
+  );
+}
+
 function renderReceiverDownloadAction(
   state: SessionState,
   safeFilename: string,
   callbacks: TerminalViewCallbacks,
   saveFeedback: HTMLElement,
 ): HTMLElement {
-  // 1. Jalur unduhan NYATA (Blob URL valid & terverifikasi selesai).
   if (canOfferRealDownload(state)) {
     const downloadUrl = state.receivedFile.downloadUrl;
-    const downloadLink = el(
+    return el(
       'a',
       {
-        className:
-          'flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-white shadow-button transition-colors hover:bg-accent-hover',
+        className: 'pixel-btn pixel-btn-primary w-full',
         attrs: {
           href: downloadUrl,
           download: safeFilename,
@@ -430,7 +400,7 @@ function renderReceiverDownloadAction(
         },
         on: {
           click: () => {
-            saveFeedback.className = 'text-center text-xs text-success';
+            saveFeedback.className = 'text-center text-xs font-semibold text-success';
             saveFeedback.textContent =
               'Unduhan diminta ke browser. Jika file belum tersimpan, Anda dapat menekan Simpan File kembali.';
           },
@@ -439,18 +409,15 @@ function renderReceiverDownloadAction(
       icons.download('w-4 h-4'),
       el('span', { text: 'Simpan File' }),
     );
-    return downloadLink;
   }
 
-  // 2. Jalur mode MOCK (terpisah dari unduhan nyata, tanpa URL objek).
   const isMockResult =
     state.isMockMode || state.receivedFile?.isMock === true;
   if (isMockResult) {
     return el(
       'button',
       {
-        className:
-          'flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-white shadow-button transition-colors hover:bg-accent-hover',
+        className: 'pixel-btn pixel-btn-primary w-full',
         attrs: {
           type: 'button',
           'data-mock-download-button': 'true',
@@ -458,7 +425,7 @@ function renderReceiverDownloadAction(
         on: {
           click: () => {
             callbacks.onMockSaveFile();
-            saveFeedback.className = 'text-center text-xs text-warning';
+            saveFeedback.className = 'text-center text-xs font-semibold text-warning';
             saveFeedback.textContent =
               'Mode simulasi: tidak ada file nyata yang diunduh pada mode mock.';
           },
@@ -469,12 +436,11 @@ function renderReceiverDownloadAction(
     );
   }
 
-  // 3. Guard keamanan: mode nyata tetapi URL hilang / tidak valid / belum terverifikasi.
   return el(
     'div',
     {
       className:
-        'flex items-start gap-2.5 rounded-xl border border-warning/25 bg-warning-soft px-3.5 py-3 text-left text-xs leading-relaxed text-warning',
+        'flex items-start gap-2.5 border-2 border-line bg-warning-soft px-3.5 py-3 text-left text-xs leading-relaxed text-warning',
       attrs: { role: 'alert', 'data-download-unavailable': 'true' },
     },
     icons.alert('mt-0.5 h-4 w-4 shrink-0'),
@@ -484,9 +450,6 @@ function renderReceiverDownloadAction(
   );
 }
 
-/**
- * Merender kartu ringkasan file pada layar selesai tanpa pratinjau isi file.
- */
 function renderCompletedFileCard(
   safeFilename: string,
   safeSize: number,
@@ -500,17 +463,21 @@ function renderCompletedFileCard(
 
   return el(
     'div',
-    {
-      className:
-        'flex items-start gap-3 rounded-2xl border border-line bg-surface-subtle/60 px-4 py-3 text-left',
-    },
-    icons.file('mt-0.5 h-5 w-5 shrink-0 text-success'),
+    { className: 'pixel-card flex items-start gap-3 px-3.5 py-3 text-left' },
+    el(
+      'div',
+      {
+        className:
+          'flex h-10 w-10 shrink-0 items-center justify-center border-2 border-line bg-[#8ED36A] text-[#171B4B]',
+      },
+      icons.file('h-5 w-5'),
+    ),
     el(
       'div',
       { className: 'min-w-0 flex-1 space-y-1' },
       el('p', {
         className:
-          'break-words [overflow-wrap:anywhere] text-sm font-semibold leading-snug text-ink',
+          'break-words [overflow-wrap:anywhere] text-sm font-bold leading-snug text-ink',
         text: safeFilename,
         attrs: { title: safeFilename, 'data-completed-filename': 'true' },
       }),
@@ -518,13 +485,13 @@ function renderCompletedFileCard(
         'div',
         { className: 'flex flex-wrap items-center gap-x-2 gap-y-1' },
         el('p', {
-          className: 'text-xs text-ink-muted tabular-nums',
+          className: 'text-xs font-medium text-ink-muted tabular-nums',
           text: sizeText,
         }),
         showVerifiedBadge
           ? el('span', {
               className:
-                'shrink-0 rounded-full bg-success-soft px-2 py-0.5 font-mono text-[11px] font-semibold text-success tabular-nums',
+                'shrink-0 border-2 border-line bg-[#8ED36A] px-2 py-0.5 font-pixel text-[9.5px] font-bold text-[#171B4B] tabular-nums',
               text: '100%',
             })
           : null,
@@ -551,21 +518,20 @@ function renderCompletedRoleBadges(
         ? 'Penerima · Siap disimpan'
         : 'Penerima';
   const roleBadgeClass = isReady
-    ? 'border-success/20 bg-success-soft text-success'
-    : 'border-warning/25 bg-warning-soft text-warning';
+    ? 'pixel-badge bg-[#8ED36A] text-[#171B4B]'
+    : 'pixel-badge bg-warning-soft text-warning';
 
   return el(
     'div',
     { className: 'flex flex-wrap items-center justify-center gap-2' },
     el('span', {
-      className: `inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11.5px] font-medium ${roleBadgeClass}`,
+      className: roleBadgeClass,
       text: roleLabel,
       attrs: { 'data-completed-role-badge': role },
     }),
     isMock
       ? el('span', {
-          className:
-            'inline-flex items-center gap-1.5 rounded-full border border-warning/20 bg-warning-soft/70 px-2.5 py-1 text-[11.5px] font-medium text-warning',
+          className: 'pixel-badge bg-warning-soft text-warning',
           text: 'Simulasi lokal',
         })
       : null,
@@ -599,14 +565,6 @@ function createGuardedResetButton(
   return button;
 }
 
-/**
- * Merender layar penyelesaian (`completed`) untuk pengirim maupun penerima.
- *
- * - Pengirim: menampilkan konfirmasi penerimaan oleh browser tujuan dan tombol `Kirim Lagi`
- *   tanpa mengklaim file telah disimpan ke disk penerima.
- * - Penerima: menampilkan `File siap disimpan`, tombol `Simpan File` (nyata atau mock),
- *   dan tombol `Selesai`.
- */
 export function createCompletedView(
   state: SessionState,
   callbacks: TerminalViewCallbacks,
@@ -658,7 +616,7 @@ export function createCompletedView(
           'div',
           {
             className:
-              'flex items-start gap-2 rounded-xl border border-accent/20 bg-accent-soft px-3.5 py-2.5 text-left text-[11.5px] leading-relaxed text-ink-muted',
+              'flex items-start gap-2 border-2 border-line bg-accent-soft px-3 py-2.5 text-left text-[11.5px] leading-relaxed text-ink-muted',
             attrs: { role: 'note', 'data-ios-safari-guidance': 'true' },
           },
           icons.info('mt-0.5 h-3.5 w-3.5 shrink-0 text-accent'),
@@ -673,7 +631,7 @@ export function createCompletedView(
 
     const finishBtn = createGuardedResetButton(
       'Selesai',
-      'min-h-[44px] w-full rounded-xl border border-line bg-surface px-4 py-2.5 text-sm font-medium text-ink-muted transition-colors hover:border-line-strong hover:bg-surface-subtle hover:text-ink',
+      'pixel-btn pixel-btn-secondary w-full',
       'data-finish-button',
       callbacks.onReset,
     );
@@ -681,31 +639,23 @@ export function createCompletedView(
     return el(
       'div',
       {
-        className: 'animate-view-enter space-y-5',
+        className: 'animate-view-enter relative space-y-4',
         attrs: { 'data-completed-view': 'receiver' },
       },
+      isReady ? createPixelConfettiBurst() : null,
       el(
         'div',
-        { className: 'flex flex-col items-center space-y-2.5 text-center' },
+        { className: 'flex flex-col items-center space-y-2 text-center' },
         renderCompletedRoleBadges('receiver', isMockResult, isReady),
-        el(
-          'div',
-          {
-            className: [
-              'flex h-13 w-13 items-center justify-center rounded-2xl',
-              isReady
-                ? 'bg-success-soft text-success'
-                : 'bg-warning-soft text-warning',
-            ].join(' '),
-          },
-          isReady ? icons.check('w-6 h-6') : icons.alert('w-6 h-6'),
-        ),
+        createCrtComputerSprite(isReady ? 'completed' : 'waiting', {
+          className: 'h-20 w-24 pixel-art',
+        }),
         el('h1', {
-          className: 'text-[22px] font-semibold tracking-tight text-ink',
+          className: 'font-display text-[26px] leading-tight font-bold text-ink',
           text: heading,
         }),
         el('p', {
-          className: 'max-w-[40ch] text-sm leading-relaxed text-ink-muted',
+          className: 'max-w-[40ch] text-[13px] leading-relaxed text-ink-muted',
           text: description,
         }),
       ),
@@ -731,7 +681,7 @@ export function createCompletedView(
   const senderMetaLine = file?.mime ? `Tipe file: ${sanitizeMimeType(file.mime)}` : null;
   const sendAgainBtn = createGuardedResetButton(
     'Kirim Lagi',
-    'min-h-[46px] w-full rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-white shadow-button transition-colors hover:bg-accent-hover',
+    'pixel-btn pixel-btn-primary w-full',
     'data-send-again-button',
     callbacks.onReset,
   );
@@ -739,30 +689,26 @@ export function createCompletedView(
   return el(
     'div',
     {
-      className: 'animate-view-enter space-y-5 text-center',
+      className: 'animate-view-enter relative space-y-4 text-center',
       attrs: { 'data-completed-view': 'sender' },
     },
+    createPixelConfettiBurst(),
     el(
       'div',
-      { className: 'flex flex-col items-center space-y-2.5' },
+      { className: 'flex flex-col items-center space-y-2' },
       renderCompletedRoleBadges('sender', state.isMockMode, true),
-      el(
-        'div',
-        {
-          className:
-            'mx-auto flex h-13 w-13 items-center justify-center rounded-2xl bg-success-soft text-success',
-        },
-        icons.check('w-6 h-6'),
-      ),
+      createCrtComputerSprite('completed', {
+        className: 'h-20 w-24 pixel-art',
+      }),
       el(
         'div',
         { className: 'space-y-1.5' },
         el('h1', {
-          className: 'text-[22px] font-semibold tracking-tight text-ink',
+          className: 'font-display text-[26px] leading-tight font-bold text-ink',
           text: 'Transfer berhasil',
         }),
         el('p', {
-          className: 'mx-auto max-w-[40ch] text-sm leading-relaxed text-ink-muted',
+          className: 'mx-auto max-w-[40ch] text-[13px] leading-relaxed text-ink-muted',
           text: 'Perangkat penerima telah mengonfirmasi seluruh data diterima lengkap (100%).',
         }),
       ),
@@ -770,7 +716,7 @@ export function createCompletedView(
     file ? renderCompletedFileCard(safeFilename, safeSize, senderMetaLine, true) : null,
     el('p', {
       className:
-        'rounded-xl bg-surface-subtle/70 px-3.5 py-2.5 text-[11.5px] leading-relaxed text-ink-subtle',
+        'pixel-card-inset px-3.5 py-2.5 text-[11.5px] leading-relaxed text-ink-subtle',
       text: 'Catatan: konfirmasi berarti file diterima di browser tujuan, bukan bukti pengguna telah menyimpannya ke penyimpanan perangkat.',
     }),
     sendAgainBtn,
@@ -784,12 +730,11 @@ function renderRecoveryTips(tips: ReadonlyArray<string>): HTMLElement | null {
   return el(
     'div',
     {
-      className:
-        'rounded-xl border border-line bg-surface-subtle/50 px-3.5 py-3 text-left',
+      className: 'pixel-card-inset px-3.5 py-3 text-left',
       attrs: { 'data-recovery-tips': 'true' },
     },
     el('p', {
-      className: 'text-[11px] font-semibold tracking-wide text-ink-muted uppercase',
+      className: 'font-pixel text-[10px] font-bold tracking-wide text-ink-muted uppercase',
       text: 'Langkah yang bisa dicoba',
     }),
     el(
@@ -808,20 +753,18 @@ export function createTerminalErrorView(
 
   const isError = state.phase === 'error';
   const presentation = getOutcomeInfo(state);
-
-  const iconContainerClass =
+  const badgeClass =
     presentation.tone === 'danger'
-      ? 'bg-danger-soft text-danger'
+      ? 'pixel-badge bg-[#F87575] text-[#171B4B]'
       : presentation.tone === 'warning'
-        ? 'bg-warning-soft text-warning'
-        : 'bg-surface-subtle text-ink-muted';
+        ? 'pixel-badge bg-warning-soft text-warning'
+        : 'pixel-badge bg-surface-subtle text-ink-muted';
 
   let resetClicked = false;
   const actionBtn = el(
     'button',
     {
-      className:
-        'flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-ink px-4 py-3 text-sm font-semibold text-white shadow-button transition-colors hover:bg-ink/90 disabled:cursor-not-allowed disabled:opacity-60',
+      className: 'pixel-btn pixel-btn-primary w-full',
       attrs: {
         type: 'button',
         'data-retry-action': presentation.showRetryIcon ? 'true' : undefined,
@@ -848,17 +791,14 @@ export function createTerminalErrorView(
     state.role === 'sender' && state.selectedFile && safeRetainedFilename
       ? el(
           'div',
-          {
-            className:
-              'flex items-start gap-2.5 rounded-xl border border-line bg-surface-subtle/60 px-3.5 py-2.5 text-left text-xs text-ink-muted',
-          },
-          icons.file('mt-0.5 h-4 w-4 shrink-0 text-ink-subtle'),
+          { className: 'pixel-card flex items-start gap-2.5 px-3.5 py-2.5 text-left text-xs text-ink-muted' },
+          icons.file('mt-0.5 h-4 w-4 shrink-0 text-accent'),
           el(
             'div',
             { className: 'min-w-0 flex-1 space-y-0.5' },
             el('p', {
               className:
-                'break-words [overflow-wrap:anywhere] font-medium leading-snug text-ink',
+                'break-words [overflow-wrap:anywhere] font-bold leading-snug text-ink',
               text: safeRetainedFilename,
               attrs: { title: safeRetainedFilename },
             }),
@@ -878,28 +818,32 @@ export function createTerminalErrorView(
     },
     el(
       'div',
-      {
-        className: `mx-auto flex h-13 w-13 items-center justify-center rounded-2xl ${iconContainerClass}`,
-      },
-      renderOutcomeIcon(presentation.iconKey),
-    ),
-    el(
-      'div',
-      { className: 'space-y-1.5' },
-      el('h1', {
-        className: 'text-[22px] font-semibold tracking-tight text-ink',
-        text: presentation.title,
+      { className: 'flex flex-col items-center space-y-2' },
+      el('span', {
+        className: badgeClass,
+        text: isError ? 'Terhenti' : 'Dibatalkan',
       }),
-      el('p', {
-        className: 'mx-auto max-w-[40ch] text-sm leading-relaxed text-ink-muted',
-        text: state.outcomeMessage ?? presentation.fallbackMessage,
+      createCrtComputerSprite(isError ? 'error' : 'cancelled', {
+        className: 'h-20 w-24 pixel-art',
       }),
-      state.outcomeCode
-        ? el('p', {
-            className: 'pt-1 font-mono text-[11px] text-ink-subtle',
-            text: `Kode status: ${state.outcomeCode}`,
-          })
-        : null,
+      el(
+        'div',
+        { className: 'space-y-1.5' },
+        el('h1', {
+          className: 'font-display text-[26px] leading-tight font-bold text-ink',
+          text: presentation.title,
+        }),
+        el('p', {
+          className: 'mx-auto max-w-[40ch] text-[13px] leading-relaxed text-ink-muted',
+          text: state.outcomeMessage ?? presentation.fallbackMessage,
+        }),
+        state.outcomeCode
+          ? el('p', {
+              className: 'pt-1 font-mono text-[11px] font-semibold text-ink-subtle',
+              text: `Kode status: ${state.outcomeCode}`,
+            })
+          : null,
+      ),
     ),
     renderRecoveryTips(presentation.recoveryTips),
     retainedFileHint,
